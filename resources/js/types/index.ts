@@ -329,7 +329,13 @@ export interface TransaksiDetail extends TransaksiDetailPhase3Additions {
 
 export type PelangganOption = Pick<
     PelangganItem,
-    'id_pelanggan' | 'nama' | 'no_telepon' | 'boleh_bayar_akhir'
+    | 'id_pelanggan'
+    | 'nama'
+    | 'no_telepon'
+    | 'alamat'
+    | 'latitude'
+    | 'longitude'
+    | 'boleh_bayar_akhir'
 >;
 
 export interface TransaksiCreateProps extends SharedPageProps {

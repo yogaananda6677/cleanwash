@@ -743,8 +743,50 @@
 - **Keputusan / Blocker / Catatan Napkin:**
   - Invarian `KK-06` terbukti 100% terlindungi tanpa ada jalan pintas illegal status.
   - Zero regression: seluruh 118 unit/feature PHP test dan 13 Playwright browser E2E test lulus 100%.
+### [#044] 2026-11-19 13:40 — Fullstack Developer — OSRM Road-Network Routing & Petugas Interactive Map Location Picker
+- **Status:** `DONE`
+- **Ringkasan Kegiatan:**
+  - Mengimplementasikan algoritma navigasi jalan raya aktual (*road network routing*) menggunakan Open Source Routing Machine (OSRM Driving Engine API) pada peta pengantaran kurir (`CourierMap.tsx`), menggantikan garis lurus Euclidean menjadi jalur jalan raya presisi lengkap dengan kalkulasi jarak jalan aktual (`km`), estimasi waktu tempuh (`mnt`), dan fallback anggun (*graceful fallback*) ke garis lurus jika offline.
+  - Membangun komponen interaktif baru `LocationPickerMap.tsx` bagi `PETUGAS` di Master Pelanggan (`/pelanggan`) dan pratinjau koordinat di Penerimaan Nota (`/transaksi/create`):
+    - Pencarian alamat geocoding otomatis via OpenStreetMap Nominatim.
+    - Penempatan titik pin dan penggeseran (*drag & drop*) presisi di atas peta interaktif.
+    - Tombol cepat pusatkan ke Depot CleanWash dan hapus titik koordinat.
+    - Penyimpanan persistensi koordinat `latitude` & `longitude` ke database MySQL 8.4 via `PelangganService` & `BasePelangganRequest`.
+  - Memperbarui tabel & kartu Master Pelanggan dengan badge status GPS dan tombol cepat `Set Peta`.
+  - Mengembangkan test suite otomatis E2E Playwright dan Feature test backend PHPUnit:
+    - `tests/Feature/MasterPelangganTest.php`: verifikasi simpan, update, hapus koordinat, dan validasi bounding box lat (-90..90) & lng (-180..180).
+    - `tests/e2e/courier-map-and-cod.spec.ts`: skenario `E2E-ROUTING-00` (Petugas set peta pelanggan) dan `E2E-COD-02` (Kurir inspeksi rute jalan raya OSRM).
+  - Menghasilkan 2 screenshot bukti visual baru:
+    - `38-petugas-set-lokasi-pelanggan-map.png`
+    - `39-kurir-rute-jalan-osrm.png`
+- **File Dibuat / Diubah:**
+  - `app/Http/Requests/Master/BasePelangganRequest.php` — validasi & normalisasi `latitude` & `longitude`
+  - `app/Services/PelangganService.php` — persistensi koordinat pada `create()` dan `update()`
+  - `app/Services/TransaksiService.php` — sertakan `alamat`, `latitude`, `longitude` pada `pelangganOptions`
+  - `resources/js/types/index.ts` — perbarui `PelangganOption`
+  - `resources/js/Components/CourierMap.tsx` — integrasi OSRM road driving route, badge jarak & waktu, graceful fallback
+  - `resources/js/Components/LocationPickerMap.tsx` — komponen baru pemilih titik peta interaktif untuk Petugas
+  - `resources/js/Pages/Pelanggan/Index.tsx` — integrasi pemilih peta modal, badge GPS tabel, dan tombol Set Peta
+  - `resources/js/Pages/Transaksi/Create.tsx` — indikator status GPS dan alamat pelanggan terpilih
+  - `tests/Feature/MasterPelangganTest.php` — test penyimpanan koordinat & validasi boundary
+  - `tests/e2e/courier-map-and-cod.spec.ts` — E2E test Petugas set map dan verifikasi OSRM road polyline
+  - `WRITE.md`
+- **Verifikasi / Bukti Uji:**
+  - `./vendor/bin/pint --test` -> `passed` (`exit code 0`)
+  - `npx tsc --noEmit` -> `0 errors` (`exit code 0`)
+  - `npm run build` -> `built in 3.97s` (`exit code 0`)
+  - `php artisan test` -> `119 passed (4323 assertions)` (`exit code 0`)
+  - `npx playwright test tests/e2e/courier-map-and-cod.spec.ts` -> `4 passed (23.0s)` (`exit code 0`)
+  - `npx playwright test tests/e2e/landing-and-mobile.spec.ts` -> `4 passed (6.5s)` (`exit code 0`)
+  - `npx playwright test tests/e2e/regression-cleanwash.spec.ts` -> `6 passed (1.2m)` (`exit code 0`)
+  - Total Playwright tests: `14 passed` (`exit code 0`).
+- **Keputusan / Blocker / Catatan Napkin:**
+  - OSRM and OSM Nominatim are zero-cost, zero-API-key open-source services running smoothly over HTTPS.
+  - Koordinat OSRM GeoJSON format `[lng, lat]` dibalik ke Leaflet `[lat, lng]` secara deterministik.
+  - Zero regression: seluruh 119 backend tests dan 14 browser E2E tests lulus 100%.
 - **Next Exact Action:**
-  - Fitur selesai sempurna dan siap dipresentasikan kepada user.
+  - Sampaikan hasil implementasi dan bukti visual kepada user.
+
 
 
 

@@ -6,6 +6,7 @@ import {
     ArrowLeft,
     ArrowRight,
     CheckCircle2,
+    MapPin,
     Plus,
     ReceiptText,
     Trash2,
@@ -409,26 +410,45 @@ export default function TransaksiCreate({
                                     ))}
                                 </select>
                                 {selectedPelanggan && (
-                                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                                        <span className="text-[11px] font-medium text-[#5B697A]">
-                                            Hak bayar:
-                                        </span>
-                                        <PayLaterBadge
-                                            allowed={
-                                                selectedPelanggan.boleh_bayar_akhir
-                                            }
-                                            variant={
-                                                selectedPelanggan.boleh_bayar_akhir
-                                                    ? 'badge'
-                                                    : 'text'
-                                            }
-                                        />
-                                        {selectedPelanggan.boleh_bayar_akhir && (
-                                            <span className="text-[11px] text-[#3730A3]">
-                                                Diizinkan ambil sebelum lunas
-                                                (KK-06).
-                                            </span>
+                                    <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 space-y-1.5">
+                                        {selectedPelanggan.alamat && (
+                                            <p className="text-xs text-slate-700">
+                                                <span className="font-semibold text-slate-900">Alamat:</span> {selectedPelanggan.alamat}
+                                            </p>
                                         )}
+                                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                            {typeof selectedPelanggan.latitude === 'number' && typeof selectedPelanggan.longitude === 'number' ? (
+                                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
+                                                    <MapPin className="h-3 w-3 text-emerald-600" />
+                                                    <span>Titik GPS Tersimpan (Siap Rute Kurir)</span>
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                                    <MapPin className="h-3 w-3 text-slate-400" />
+                                                    <span>Alamat Belum Memiliki Titik GPS</span>
+                                                </span>
+                                            )}
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-[11px] font-medium text-[#5B697A]">
+                                                    Hak bayar:
+                                                </span>
+                                                <PayLaterBadge
+                                                    allowed={
+                                                        selectedPelanggan.boleh_bayar_akhir
+                                                    }
+                                                    variant={
+                                                        selectedPelanggan.boleh_bayar_akhir
+                                                            ? 'badge'
+                                                            : 'text'
+                                                    }
+                                                />
+                                            </div>
+                                            {selectedPelanggan.boleh_bayar_akhir && (
+                                                <span className="text-[11px] text-[#3730A3]">
+                                                    Diizinkan ambil sebelum lunas (KK-06).
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
                                 )}
                                 {errorMap.id_pelanggan && (

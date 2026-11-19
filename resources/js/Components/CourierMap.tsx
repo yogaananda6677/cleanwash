@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { ExternalLink, MapPin, Navigation, RefreshCw } from 'lucide-react';
+import { Clock, Navigation, RefreshCw, Route } from 'lucide-react';
 import { formatRupiah } from '@/lib/format';
 import type { ItemPengantaranDetail, OutletLocation, StatusItemPengantaran } from '@/types';
 
@@ -8,6 +8,13 @@ interface CourierMapProps {
     outlet: OutletLocation;
     items: ItemPengantaranDetail[];
     className?: string;
+}
+
+interface RouteInfo {
+    loading: boolean;
+    isRoadNetwork: boolean;
+    distanceKm: string;
+    durationMin: number;
 }
 
 const STATUS_COLOR_CONFIG: Record<StatusItemPengantaran, { bg: string; border: string; label: string }> = {
@@ -21,9 +28,18 @@ const STATUS_COLOR_CONFIG: Record<StatusItemPengantaran, { bg: string; border: s
 export default function CourierMap({ outlet, items, className = '' }: CourierMapProps) {
     const mapContainerRef = useRef<HTMLDivElement>(null);
     const mapInstanceRef = useRef<L.Map | null>(null);
-    const [stopsWithCoordsCount, setStopsWithCoordsCount] = useState<number>(0);
+    const polylinesLayerGroupRef = useRef<L.LayerGroup | null>(null);
+    const activeRouteCoordsRef = useRef<L.LatLngTuple[]>([]);
 
-    // Filter items with coordinates
+    const [stopsWithCoordsCount, setStopsWithCoordsCount] = useState<number>(0);
+    const [routeInfo, setRouteInfo] = useState<RouteInfo>({
+        loading: false,
+        isRoadNetwork: false,
+        distanceKm: '',
+        durationMin: 0,
+    });
+
+    // Filter items with valid coordinates
     const stopsWithCoords = items.filter(
         (item) => item.transaksi.pelanggan.latitude !== null && item.transaksi.pelanggan.longitude !== null,
     );
@@ -47,17 +63,23 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
                 maxZoom: 19,
             }).addTo(map);
 
+            const polylinesGroup = L.layerGroup().addTo(map);
+            polylinesLayerGroupRef.current = polylinesGroup;
             mapInstanceRef.current = map;
         }
 
         const map = mapInstanceRef.current;
+        const polylinesGroup = polylinesLayerGroupRef.current;
 
         // Clear existing markers & polylines
         map.eachLayer((layer) => {
-            if (layer instanceof L.Marker || layer instanceof L.Polyline) {
+            if (layer instanceof L.Marker) {
                 map.removeLayer(layer);
             }
         });
+        if (polylinesGroup) {
+            polylinesGroup.clearLayers();
+        }
 
         // 1. Add Outlet Marker (Depot)
         const outletIcon = L.divIcon({
@@ -92,7 +114,7 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
         `);
 
         // 2. Add Stop Markers
-        const latLngs: L.LatLngTuple[] = [[outlet.latitude, outlet.longitude]];
+        const waypoints: L.LatLngTuple[] = [[outlet.latitude, outlet.longitude]];
 
         items.forEach((item, index) => {
             const stopNumber = index + 1;
@@ -102,7 +124,7 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
 
             if (typeof lat !== 'number' || typeof lng !== 'number') return;
 
-            latLngs.push([lat, lng]);
+            waypoints.push([lat, lng]);
 
             const config = STATUS_COLOR_CONFIG[item.status_terima_pelanggan];
             const hasSisa = parseFloat(item.transaksi.sisa_tagihan) > 0;
@@ -169,21 +191,104 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
             `);
         });
 
-        // 3. Connect route with dashed polyline if we have at least 1 stop
-        if (latLngs.length > 1) {
-            L.polyline(latLngs, {
-                color: '#2563EB',
-                weight: 4,
-                opacity: 0.75,
-                dashArray: '8, 8',
-                lineJoin: 'round',
-            }).addTo(map);
+        // 3. OSRM Road Network Routing Engine
+        const abortController = new AbortController();
+        activeRouteCoordsRef.current = waypoints;
 
-            // Fit bounds to enclose depot and all customer stops
-            const bounds = L.latLngBounds(latLngs);
-            map.fitBounds(bounds, { padding: [45, 45], maxZoom: 16 });
+        if (waypoints.length > 1) {
+            setRouteInfo((prev) => ({ ...prev, loading: true }));
+
+            // Convert coordinates to OSRM format: lng,lat;lng,lat
+            const osrmCoords = waypoints.map(([lat, lng]) => `${lng},${lat}`).join(';');
+            const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${osrmCoords}?overview=full&geometries=geojson`;
+
+            const timeoutId = setTimeout(() => {
+                abortController.abort();
+            }, 4500);
+
+            fetch(osrmUrl, { signal: abortController.signal })
+                .then((res) => {
+                    clearTimeout(timeoutId);
+                    if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
+                    return res.json();
+                })
+                .then((data) => {
+                    if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+                        const route = data.routes[0];
+                        // Invert GeoJSON [lng, lat] to Leaflet [lat, lng]
+                        const roadPoints: L.LatLngTuple[] = route.geometry.coordinates.map(
+                            ([lng, lat]: [number, number]) => [lat, lng] as L.LatLngTuple,
+                        );
+
+                        if (polylinesGroup) {
+                            polylinesGroup.clearLayers();
+
+                            // Outer stroke for high contrast / road edge
+                            L.polyline(roadPoints, {
+                                color: '#1E40AF',
+                                weight: 6,
+                                opacity: 0.9,
+                                lineJoin: 'round',
+                                lineCap: 'round',
+                            }).addTo(polylinesGroup);
+
+                            // Inner vibrant driving route stroke
+                            L.polyline(roadPoints, {
+                                color: '#3B82F6',
+                                weight: 3.5,
+                                opacity: 1,
+                                lineJoin: 'round',
+                                lineCap: 'round',
+                            }).addTo(polylinesGroup);
+                        }
+
+                        activeRouteCoordsRef.current = roadPoints;
+                        map.fitBounds(L.latLngBounds(roadPoints), { padding: [45, 45], maxZoom: 16 });
+
+                        const distKm = (route.distance / 1000).toFixed(1);
+                        const durMin = Math.max(1, Math.round(route.duration / 60));
+
+                        setRouteInfo({
+                            loading: false,
+                            isRoadNetwork: true,
+                            distanceKm: distKm,
+                            durationMin: durMin,
+                        });
+                    } else {
+                        throw new Error('OSRM non-OK code');
+                    }
+                })
+                .catch(() => {
+                    // Fallback to straight dashed line if OSRM is offline, times out, or error
+                    if (polylinesGroup) {
+                        polylinesGroup.clearLayers();
+                        L.polyline(waypoints, {
+                            color: '#2563EB',
+                            weight: 4,
+                            opacity: 0.75,
+                            dashArray: '8, 8',
+                            lineJoin: 'round',
+                        }).addTo(polylinesGroup);
+                    }
+
+                    activeRouteCoordsRef.current = waypoints;
+                    map.fitBounds(L.latLngBounds(waypoints), { padding: [45, 45], maxZoom: 16 });
+
+                    setRouteInfo({
+                        loading: false,
+                        isRoadNetwork: false,
+                        distanceKm: '',
+                        durationMin: 0,
+                    });
+                });
         } else {
             map.setView([outlet.latitude, outlet.longitude], 14);
+            setRouteInfo({
+                loading: false,
+                isRoadNetwork: false,
+                distanceKm: '',
+                durationMin: 0,
+            });
         }
 
         // Handle resize properly
@@ -192,23 +297,16 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
         }, 200);
 
         return () => {
+            abortController.abort();
             clearTimeout(resizeTimer);
         };
     }, [outlet, items]);
 
     const handleRecenter = () => {
         if (!mapInstanceRef.current) return;
-        const latLngs: L.LatLngTuple[] = [[outlet.latitude, outlet.longitude]];
-        stopsWithCoords.forEach((item) => {
-            const lat = item.transaksi.pelanggan.latitude;
-            const lng = item.transaksi.pelanggan.longitude;
-            if (typeof lat === 'number' && typeof lng === 'number') {
-                latLngs.push([lat, lng]);
-            }
-        });
-
-        if (latLngs.length > 1) {
-            mapInstanceRef.current.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
+        const coords = activeRouteCoordsRef.current;
+        if (coords.length > 1) {
+            mapInstanceRef.current.fitBounds(L.latLngBounds(coords), { padding: [40, 40] });
         } else {
             mapInstanceRef.current.setView([outlet.latitude, outlet.longitude], 14);
         }
@@ -218,14 +316,38 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
         <div className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs ${className}`}>
             {/* Map Header / Control Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 backdrop-blur-xs">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
                         <Navigation className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div>
-                        <h3 className="text-xs font-bold text-slate-900">Peta Rute Multi-Stop Pengantaran</h3>
+                        <div className="flex items-center gap-2">
+                            <h3 className="text-xs font-bold text-slate-900">Peta Rute Pengantaran Jalan Raya</h3>
+                            {routeInfo.loading && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 animate-pulse">
+                                    <Route className="h-3 w-3 animate-spin" />
+                                    <span>Menghitung rute jalan...</span>
+                                </span>
+                            )}
+                            {!routeInfo.loading && routeInfo.isRoadNetwork && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 shadow-2xs">
+                                    <Route className="h-3 w-3 text-blue-600" />
+                                    <span>Rute Jalan: {routeInfo.distanceKm} km</span>
+                                    <span className="text-blue-300">&bull;</span>
+                                    <span className="flex items-center gap-0.5 text-blue-600">
+                                        <Clock className="h-3 w-3" />
+                                        ~{routeInfo.durationMin} mnt
+                                    </span>
+                                </span>
+                            )}
+                            {!routeInfo.loading && !routeInfo.isRoadNetwork && stopsWithCoordsCount > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                                    <span>Mode Garis Lurus (Offline)</span>
+                                </span>
+                            )}
+                        </div>
                         <p className="text-[11px] text-slate-500">
-                            {stopsWithCoordsCount} dari {items.length} stop terpetakan secara visual
+                            {stopsWithCoordsCount} dari {items.length} stop terpetakan mengikuti jaringan jalan raya
                         </p>
                     </div>
                 </div>
@@ -248,7 +370,7 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
                 ref={mapContainerRef}
                 className="h-72 w-full sm:h-96 z-0"
                 style={{ minHeight: '280px' }}
-                aria-label="Peta interaktif rute kurir multi-stop"
+                aria-label="Peta interaktif rute kurir multi-stop jaringan jalan raya"
             />
 
             {/* Map Legend / Guidance Footer */}
@@ -277,7 +399,7 @@ export default function CourierMap({ outlet, items, className = '' }: CourierMap
                 </div>
 
                 <span className="text-[10px] text-slate-400">
-                    Klik marker untuk melihat detail nota & buka navigasi Google Maps
+                    Jalur biru mengikuti jaringan jalan raya aktual (OSRM Driving Engine) &bull; Klik pin untuk navigasi
                 </span>
             </div>
         </div>

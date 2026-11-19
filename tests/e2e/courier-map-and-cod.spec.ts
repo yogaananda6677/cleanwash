@@ -33,6 +33,51 @@ test.describe.serial('Courier Interactive Maps & COD Cash Reconciliation E2E Sui
         monitor.dispose();
     });
 
+    test('E2E-ROUTING-00 — Petugas Sets Customer Location with Interactive LocationPickerMap', async ({
+        page,
+    }) => {
+        await loginAs(page, 'PETUGAS');
+        await page.goto('/pelanggan');
+
+        const sitiRow = page.locator('tr').filter({ hasText: 'Siti Aminah' });
+        await expect(sitiRow).toBeVisible();
+
+        // Click "Set Peta" button to open modal
+        await sitiRow.getByRole('button', { name: 'Set Peta' }).click();
+
+        const mapModal = page.locator('dialog[open]');
+        await expect(mapModal).toBeVisible();
+        await expect(
+            mapModal.getByRole('heading', {
+                name: 'Edit Pelanggan & Lokasi Peta',
+            }),
+        ).toBeVisible();
+
+        // Verify Leaflet location picker inside modal is mounted
+        const pickerMap = mapModal.locator('.leaflet-container');
+        await expect(pickerMap).toBeVisible();
+
+        // Click on the map picker canvas to adjust coordinate pin
+        await pickerMap.click({ position: { x: 180, y: 120 } });
+        await page.waitForTimeout(500);
+
+        // Capture screenshot of Petugas setting map location
+        await captureScreenshot(page, '38-petugas-set-lokasi-pelanggan-map.png', {
+            fullPage: false,
+        });
+
+        // Submit form
+        await mapModal
+            .getByRole('button', { name: 'Simpan Perubahan' })
+            .click();
+
+        await expect(
+            page.locator('tr').filter({ hasText: 'Siti Aminah' }).getByText(/GPS:/),
+        ).toBeVisible();
+
+        await logout(page);
+    });
+
     test('E2E-COD-01 — Create Order, Advance to Selesai, and Assign to Courier', async ({
         page,
     }) => {
@@ -115,7 +160,16 @@ test.describe.serial('Courier Interactive Maps & COD Cash Reconciliation E2E Sui
         const stopPin = page.locator('.custom-stop-pin-1');
         await expect(stopPin).toBeVisible();
 
-        // Capture Map screenshot
+        // Road network header is rendered
+        await expect(
+            page.getByText('Peta Rute Pengantaran Jalan Raya'),
+        ).toBeVisible();
+
+        // Allow OSRM driving calculation / rendering to complete
+        await page.waitForTimeout(1200);
+
+        // Capture OSRM Road Route screenshot
+        await captureScreenshot(page, '39-kurir-rute-jalan-osrm.png');
         await captureScreenshot(page, '34-kurir-leaflet-interactive-map.png');
 
         // Start session

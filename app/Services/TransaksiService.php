@@ -98,7 +98,7 @@ class TransaksiService
     {
         return [
             'pelangganOptions' => Pelanggan::query()
-                ->select(['id_pelanggan', 'nama', 'no_telepon', 'boleh_bayar_akhir'])
+                ->select(['id_pelanggan', 'nama', 'no_telepon', 'alamat', 'latitude', 'longitude', 'boleh_bayar_akhir'])
                 ->orderBy('nama')
                 ->get(),
             'layananOptions' => $this->getActiveLayananOptions(),

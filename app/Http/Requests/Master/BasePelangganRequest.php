@@ -20,6 +20,17 @@ abstract class BasePelangganRequest extends FormRequest
             }
         }
 
+        foreach (['latitude', 'longitude'] as $coordField) {
+            if ($this->has($coordField)) {
+                $val = $this->input($coordField);
+                if ($val === '' || $val === null) {
+                    $updates[$coordField] = null;
+                } elseif (is_numeric($val)) {
+                    $updates[$coordField] = (float) $val;
+                }
+            }
+        }
+
         if ($updates !== []) {
             $this->merge($updates);
         }
@@ -41,6 +52,8 @@ abstract class BasePelangganRequest extends FormRequest
             'no_telepon' => ['required', 'string', 'max:25', $uniquePhoneRule],
             'alamat' => ['required', 'string', 'max:1000'],
             'boleh_bayar_akhir' => ['required', 'boolean'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ];
     }
 }

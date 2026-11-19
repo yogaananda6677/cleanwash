@@ -185,6 +185,72 @@ class MasterPelangganTest extends TestCase
         $this->assertDatabaseMissing('pelanggan', ['id_pelanggan' => $pelanggan->id_pelanggan]);
     }
 
+    public function test_petugas_can_set_and_update_map_coordinates_for_pelanggan(): void
+    {
+        $petugas = $this->createPetugasUser();
+
+        // 1. Create customer with valid latitude & longitude
+        $storeResponse = $this->actingAs($petugas)
+            ->post('/pelanggan', [
+                'nama' => 'Yogyakarta Customer',
+                'no_telepon' => '081234567888',
+                'alamat' => 'Jl. Kaliurang KM 5',
+                'boleh_bayar_akhir' => false,
+                'latitude' => -7.77123,
+                'longitude' => 110.37812,
+            ]);
+
+        $storeResponse->assertRedirect('/pelanggan');
+        $pelanggan = Pelanggan::where('no_telepon', '081234567888')->firstOrFail();
+        $this->assertEqualsWithDelta(-7.77123, $pelanggan->latitude, 0.00001);
+        $this->assertEqualsWithDelta(110.37812, $pelanggan->longitude, 0.00001);
+
+        // 2. Update coordinates
+        $updateResponse = $this->actingAs($petugas)
+            ->put("/pelanggan/{$pelanggan->id_pelanggan}", [
+                'nama' => 'Yogyakarta Customer',
+                'no_telepon' => '081234567888',
+                'alamat' => 'Jl. Kaliurang KM 7',
+                'boleh_bayar_akhir' => false,
+                'latitude' => -7.75012,
+                'longitude' => 110.38045,
+            ]);
+
+        $updateResponse->assertRedirect('/pelanggan');
+        $pelanggan->refresh();
+        $this->assertEqualsWithDelta(-7.75012, $pelanggan->latitude, 0.00001);
+        $this->assertEqualsWithDelta(110.38045, $pelanggan->longitude, 0.00001);
+
+        // 3. Clear coordinates to null
+        $clearResponse = $this->actingAs($petugas)
+            ->put("/pelanggan/{$pelanggan->id_pelanggan}", [
+                'nama' => 'Yogyakarta Customer',
+                'no_telepon' => '081234567888',
+                'alamat' => 'Jl. Kaliurang KM 7',
+                'boleh_bayar_akhir' => false,
+                'latitude' => '',
+                'longitude' => '',
+            ]);
+
+        $clearResponse->assertRedirect('/pelanggan');
+        $pelanggan->refresh();
+        $this->assertNull($pelanggan->latitude);
+        $this->assertNull($pelanggan->longitude);
+
+        // 4. Invalid coordinates are rejected with 422
+        $this->actingAs($petugas)
+            ->postJson('/pelanggan', [
+                'nama' => 'Invalid Coords',
+                'no_telepon' => '081234567999',
+                'alamat' => 'Jl. Test',
+                'boleh_bayar_akhir' => false,
+                'latitude' => 105.0, // beyond 90
+                'longitude' => 190.0, // beyond 180
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['latitude', 'longitude']);
+    }
+
     public function test_duplicate_no_telepon_and_invalid_payloads_are_rejected_with_422(): void
     {
         $petugas = $this->createPetugasUser();

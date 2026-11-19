@@ -1,8 +1,9 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import EmptyState from '@/Components/EmptyState';
 import FilterToolbar from '@/Components/FilterToolbar';
+import LocationPickerMap from '@/Components/LocationPickerMap';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import { PayLaterBadge } from '@/Components/StatusBadge';
@@ -21,10 +22,19 @@ export default function PelangganIndex({
     const [deleting, setDeleting] = useState(false);
 
     const { data, setData, post, put, processing, errors, clearErrors, reset } =
-        useForm({
+        useForm<{
+            nama: string;
+            no_telepon: string;
+            alamat: string;
+            latitude: number | null;
+            longitude: number | null;
+            boleh_bayar_akhir: boolean;
+        }>({
             nama: '',
             no_telepon: '',
             alamat: '',
+            latitude: null,
+            longitude: null,
             boleh_bayar_akhir: false,
         });
 
@@ -50,6 +60,8 @@ export default function PelangganIndex({
             nama: '',
             no_telepon: '',
             alamat: '',
+            latitude: null,
+            longitude: null,
             boleh_bayar_akhir: false,
         });
         setFormModalOpen(true);
@@ -62,6 +74,8 @@ export default function PelangganIndex({
             nama: item.nama,
             no_telepon: item.no_telepon,
             alamat: item.alamat,
+            latitude: typeof item.latitude === 'number' ? item.latitude : null,
+            longitude: typeof item.longitude === 'number' ? item.longitude : null,
             boleh_bayar_akhir: item.boleh_bayar_akhir,
         });
         setFormModalOpen(true);
@@ -231,6 +245,19 @@ export default function PelangganIndex({
                                                 <p className="line-clamp-2">
                                                     {item.alamat}
                                                 </p>
+                                                <div className="mt-1 flex items-center gap-1.5">
+                                                    {typeof item.latitude === 'number' && typeof item.longitude === 'number' ? (
+                                                        <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                                                            <MapPin className="h-3 w-3 text-emerald-600" />
+                                                            <span>GPS: {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                                            <MapPin className="h-3 w-3 text-slate-400" />
+                                                            <span>Belum Ada Peta</span>
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="whitespace-nowrap px-5 py-3.5">
                                                 <PayLaterBadge
@@ -245,6 +272,20 @@ export default function PelangganIndex({
                                             </td>
                                             <td className="whitespace-nowrap px-5 py-3.5 text-right">
                                                 <div className="inline-flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            openEditModal(item)
+                                                        }
+                                                        title="Atur titik koordinat peta pelanggan"
+                                                        className="group inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
+                                                    >
+                                                        <MapPin
+                                                            className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-colors group-hover:text-emerald-600"
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span>Set Peta</span>
+                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={() =>
@@ -293,8 +334,9 @@ export default function PelangganIndex({
                 open={formModalOpen}
                 onClose={closeFormModal}
                 closeDisabled={processing}
-                title={editingItem ? 'Edit Pelanggan' : 'Tambah Pelanggan Baru'}
-                subtitle="Pastikan nomor telepon unik untuk setiap pelanggan."
+                maxWidth="2xl"
+                title={editingItem ? 'Edit Pelanggan & Lokasi Peta' : 'Tambah Pelanggan Baru'}
+                subtitle="Lengkapi data pelanggan dan atur titik peta GPS untuk navigasi kurir pengantaran."
                 footer={
                     <>
                         <button
@@ -387,18 +429,44 @@ export default function PelangganIndex({
                         <textarea
                             id="pelanggan-alamat"
                             required
-                            rows={3}
+                            rows={2}
                             maxLength={1000}
                             value={data.alamat}
                             onChange={(event) =>
                                 setData('alamat', event.target.value)
                             }
                             placeholder="Alamat pengantaran / domisili pelanggan"
-                            className="mt-1.5 block min-h-[5.5rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3.5 py-2 text-sm text-[#0F172A] placeholder:text-[#5B697A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                            className="mt-1.5 block min-h-[4.5rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3.5 py-2 text-sm text-[#0F172A] placeholder:text-[#5B697A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
                         />
                         {errors.alamat && (
                             <p className="mt-1.5 text-xs font-medium text-rose-600">
                                 {errors.alamat}
+                            </p>
+                        )}
+                    </div>
+
+                    {/* Interactive Leaflet Location Picker */}
+                    <div>
+                        <LocationPickerMap
+                            latitude={data.latitude}
+                            longitude={data.longitude}
+                            alamatText={data.alamat}
+                            onChange={({ latitude, longitude }) => {
+                                setData((prev) => ({
+                                    ...prev,
+                                    latitude,
+                                    longitude,
+                                }));
+                            }}
+                        />
+                        {errors.latitude && (
+                            <p className="mt-1 text-xs font-medium text-rose-600">
+                                {errors.latitude}
+                            </p>
+                        )}
+                        {errors.longitude && (
+                            <p className="mt-1 text-xs font-medium text-rose-600">
+                                {errors.longitude}
                             </p>
                         )}
                     </div>

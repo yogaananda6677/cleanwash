@@ -33,7 +33,7 @@ class PelangganService
     }
 
     /**
-     * @param  array{nama: string, no_telepon: string, alamat: string, boleh_bayar_akhir: bool}  $data
+     * @param  array{nama: string, no_telepon: string, alamat: string, boleh_bayar_akhir: bool, latitude?: ?float, longitude?: ?float}  $data
      */
     public function create(array $data): Pelanggan
     {
@@ -43,22 +43,34 @@ class PelangganService
                 'no_telepon' => trim($data['no_telepon']),
                 'alamat' => trim($data['alamat']),
                 'boleh_bayar_akhir' => (bool) $data['boleh_bayar_akhir'],
+                'latitude' => isset($data['latitude']) && $data['latitude'] !== '' && $data['latitude'] !== null ? (float) $data['latitude'] : null,
+                'longitude' => isset($data['longitude']) && $data['longitude'] !== '' && $data['longitude'] !== null ? (float) $data['longitude'] : null,
             ]);
         });
     }
 
     /**
-     * @param  array{nama: string, no_telepon: string, alamat: string, boleh_bayar_akhir: bool}  $data
+     * @param  array{nama: string, no_telepon: string, alamat: string, boleh_bayar_akhir: bool, latitude?: ?float, longitude?: ?float}  $data
      */
     public function update(Pelanggan $pelanggan, array $data): Pelanggan
     {
         return DB::transaction(function () use ($pelanggan, $data): Pelanggan {
-            $pelanggan->update([
+            $updatePayload = [
                 'nama' => trim($data['nama']),
                 'no_telepon' => trim($data['no_telepon']),
                 'alamat' => trim($data['alamat']),
                 'boleh_bayar_akhir' => (bool) $data['boleh_bayar_akhir'],
-            ]);
+            ];
+
+            if (array_key_exists('latitude', $data)) {
+                $updatePayload['latitude'] = ($data['latitude'] !== '' && $data['latitude'] !== null) ? (float) $data['latitude'] : null;
+            }
+
+            if (array_key_exists('longitude', $data)) {
+                $updatePayload['longitude'] = ($data['longitude'] !== '' && $data['longitude'] !== null) ? (float) $data['longitude'] : null;
+            }
+
+            $pelanggan->update($updatePayload);
 
             return $pelanggan->refresh();
         });
