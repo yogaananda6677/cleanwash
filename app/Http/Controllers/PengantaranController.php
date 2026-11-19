@@ -6,7 +6,9 @@ use App\Enums\StatusPengantaran;
 use App\Enums\UserRole;
 use App\Http\Requests\Pengantaran\JadwalkanUlangRequest;
 use App\Http\Requests\Pengantaran\StorePengantaranRequest;
+use App\Http\Requests\Pengantaran\TerimaCodRequest;
 use App\Http\Requests\Pengantaran\UpdateItemPengantaranStatusRequest;
+use App\Http\Requests\Pengantaran\ValidasiSetoranKasRequest;
 use App\Models\ItemPengantaran;
 use App\Models\Pengantaran;
 use App\Models\Petugas;
@@ -102,6 +104,7 @@ class PengantaranController extends Controller
         return Inertia::render('Pengantaran/Show', [
             'pengantaran' => $this->pengantaranService->formatPengantaranDetail($pengantaranModel),
             'kurirOptions' => $this->pengantaranService->getKurirOptions(),
+            'outletLocation' => $this->pengantaranService->getOutletLocation(),
         ]);
     }
 
@@ -186,6 +189,76 @@ class PengantaranController extends Controller
         return redirect()
             ->route('pengantaran.show', ['pengantaran' => $pengantaranBaru->id_pengantaran])
             ->with('success', "Pengantaran ulang nota {$itemModel->nomor_nota} berhasil dijadwalkan pada sesi #{$pengantaranBaru->id_pengantaran}.");
+    }
+
+    public function terimaCod(TerimaCodRequest $request, int|string $item): RedirectResponse
+    {
+        $itemModel = ItemPengantaran::with('pengantaran')->findOrFail($item);
+        $this->authorize('terimaCod', $itemModel->pengantaran);
+
+        $kurir = $this->resolvePengantarProfile($request);
+        $validated = $request->validated();
+
+        return $this->executeWithFlashRedirect(
+            $request,
+            function () use ($itemModel, $kurir, $validated, $request): void {
+                $this->pengantaranService->terimaPelunasanCod(
+                    $itemModel,
+                    $kurir,
+                    $validated,
+                    $request->user()
+                );
+            },
+            'pengantaran.show',
+            "Pembayaran COD nota {$itemModel->nomor_nota} berhasil diterima dan pakaian telah diserahkan.",
+            ['pengantaran' => $itemModel->id_pengantaran]
+        );
+    }
+
+    public function ajukanSetoranKas(Request $request, int|string $pengantaran): RedirectResponse
+    {
+        $pengantaranModel = Pengantaran::findOrFail($pengantaran);
+        $this->authorize('ajukanSetoranKas', $pengantaranModel);
+
+        $kurir = $this->resolvePengantarProfile($request);
+
+        return $this->executeWithFlashRedirect(
+            $request,
+            function () use ($pengantaranModel, $kurir, $request): void {
+                $this->pengantaranService->ajukanSetoranKas(
+                    $pengantaranModel,
+                    $kurir,
+                    $request->user()
+                );
+            },
+            'pengantaran.show',
+            "Setoran kas pengantaran #{$pengantaranModel->id_pengantaran} berhasil diajukan untuk verifikasi kasir.",
+            ['pengantaran' => $pengantaranModel->id_pengantaran]
+        );
+    }
+
+    public function validasiSetoranKas(ValidasiSetoranKasRequest $request, int|string $pengantaran): RedirectResponse
+    {
+        $pengantaranModel = Pengantaran::findOrFail($pengantaran);
+        $this->authorize('validasiSetoranKas', $pengantaranModel);
+
+        $petugas = $this->resolvePetugasProfile($request);
+        $validated = $request->validated();
+
+        return $this->executeWithFlashRedirect(
+            $request,
+            function () use ($pengantaranModel, $petugas, $validated, $request): void {
+                $this->pengantaranService->validasiSetoranKas(
+                    $pengantaranModel,
+                    $petugas,
+                    $validated,
+                    $request->user()
+                );
+            },
+            'pengantaran.show',
+            "Setoran kas pengantaran #{$pengantaranModel->id_pengantaran} berhasil divalidasi dan dicatat oleh kasir.",
+            ['pengantaran' => $pengantaranModel->id_pengantaran]
+        );
     }
 
     private function resolvePetugasProfile(Request $request): Petugas

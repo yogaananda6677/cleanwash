@@ -103,7 +103,7 @@ test.describe('CleanWash Web Profile, Mobile Produksi, and Attribution E2E Suite
 
         // Verify page header
         await expect(
-            page.getByRole('heading', { name: /Antrean Produksi/i }),
+            page.getByRole('heading', { name: 'Antrean Produksi', exact: true }),
         ).toBeVisible();
 
         // Verify mobile horizontal scrolling stage filter pills

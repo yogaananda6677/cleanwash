@@ -15,6 +15,8 @@ class Pelanggan extends Model
         'nama',
         'no_telepon',
         'alamat',
+        'latitude',
+        'longitude',
         'boleh_bayar_akhir',
     ];
 
@@ -24,6 +26,8 @@ class Pelanggan extends Model
     protected function casts(): array
     {
         return [
+            'latitude' => 'float',
+            'longitude' => 'float',
             'boleh_bayar_akhir' => 'boolean',
         ];
     }

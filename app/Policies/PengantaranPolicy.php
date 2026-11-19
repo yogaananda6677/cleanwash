@@ -42,6 +42,21 @@ class PengantaranPolicy
         return $this->isActivePetugas($user) || $this->ownsPengantaran($user, $pengantaran);
     }
 
+    public function terimaCod(User $user, Pengantaran $pengantaran): bool
+    {
+        return $this->ownsPengantaran($user, $pengantaran);
+    }
+
+    public function ajukanSetoranKas(User $user, Pengantaran $pengantaran): bool
+    {
+        return $this->ownsPengantaran($user, $pengantaran);
+    }
+
+    public function validasiSetoranKas(User $user, Pengantaran $pengantaran): bool
+    {
+        return $this->isActivePetugas($user);
+    }
+
     private function ownsPengantaran(User $user, Pengantaran $pengantaran): bool
     {
         if (! $this->isActivePengantar($user)) {

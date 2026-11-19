@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Enums\JenisBayar;
+use App\Enums\MetodeBayar;
 use App\Enums\StatusItemPengantaran;
 use App\Enums\StatusPembayaran;
 use App\Enums\StatusPengantaran;
+use App\Enums\StatusSetoranKas;
 use App\Enums\StatusTransaksi;
 use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\ItemPengantaran;
+use App\Models\Pembayaran;
 use App\Models\Pengantaran;
 use App\Models\Petugas;
 use App\Models\PetugasPengantaran;
@@ -23,6 +27,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Throwable;
 
 class PengantaranService
@@ -461,6 +466,330 @@ class PengantaranService
     }
 
     /**
+     * Receive cash-on-delivery (COD) payment from customer, satisfy KK-06 atomically,
+     * record Pembayaran, update Transaksi to DIAMBIL and ItemPengantaran to DITERIMA,
+     * and increment Pengantaran total_kas_diterima.
+     *
+     * @param  array{nominal_tunai_diterima: string|int|float}  $data
+     * @return array{
+     *     nominal_bayar: string,
+     *     nominal_tunai_diterima: string,
+     *     kembalian: string,
+     *     total_kas_diterima: string,
+     *     status_setoran_kas: string
+     * }
+     *
+     * @throws ValidationException|AuthorizationException
+     */
+    public function terimaPelunasanCod(
+        ItemPengantaran $item,
+        PetugasPengantaran $kurir,
+        array $data,
+        ?User $actor = null
+    ): array {
+        $rawNominal = $data['nominal_tunai_diterima'] ?? null;
+        if (! is_string($rawNominal) && ! is_int($rawNominal) && ! is_float($rawNominal)) {
+            throw ValidationException::withMessages([
+                'nominal_tunai_diterima' => 'Nominal uang tunai yang diterima wajib diisi.',
+            ]);
+        }
+
+        $nominalTunaiDiterima = $this->normalizeMoney((string) $rawNominal, 'nominal_tunai_diterima');
+
+        return DB::transaction(function () use ($item, $kurir, $nominalTunaiDiterima, $actor): array {
+            $now = now('Asia/Jakarta');
+
+            $lockedItem = ItemPengantaran::query()
+                ->where('id_item_antar', $item->id_item_antar)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedPengantaran = Pengantaran::query()
+                ->where('id_pengantaran', $lockedItem->id_pengantaran)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->ensureKurirOwnershipAllowed($lockedPengantaran, $kurir);
+
+            if ($lockedItem->status_terima_pelanggan !== StatusItemPengantaran::DALAM_PERJALANAN) {
+                $currentStatus = $this->enumValue($lockedItem->status_terima_pelanggan);
+                throw ValidationException::withMessages([
+                    'nominal_tunai_diterima' => "Penerimaan COD hanya dapat dilakukan saat item berstatus DALAM_PERJALANAN (status saat ini: {$currentStatus}).",
+                ]);
+            }
+
+            $lockedTransaksi = Transaksi::query()
+                ->where('nomor_nota', $lockedItem->nomor_nota)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $lockedTransaksi->load(['pelanggan', 'pembayaran']);
+
+            if ($lockedTransaksi->status_transaksi !== StatusTransaksi::SELESAI) {
+                $statusTrx = $this->enumValue($lockedTransaksi->status_transaksi);
+                throw ValidationException::withMessages([
+                    'nominal_tunai_diterima' => "Transaksi belum selesai diproses (status saat ini: {$statusTrx}).",
+                ]);
+            }
+
+            $totalDibayarSebelum = $this->pembayaranService->hitungTotalDibayar($lockedTransaksi);
+            $sisaTagihanSebelum = DecimalMoney::maxZero(
+                DecimalMoney::subtract((string) $lockedTransaksi->total_harga, $totalDibayarSebelum)
+            );
+
+            if (DecimalMoney::lte($sisaTagihanSebelum, '0.00')) {
+                throw ValidationException::withMessages([
+                    'nominal_tunai_diterima' => "Transaksi {$lockedTransaksi->nomor_nota} sudah lunas dan tidak memiliki tagihan COD. Silakan lakukan serah terima langsung.",
+                ]);
+            }
+
+            $pelanggan = $lockedTransaksi->pelanggan;
+            $bolehBayarAkhir = (bool) $pelanggan->boleh_bayar_akhir;
+
+            if (! $bolehBayarAkhir && DecimalMoney::lt($nominalTunaiDiterima, $sisaTagihanSebelum)) {
+                $formattedSisa = DecimalMoney::formatRupiah($sisaTagihanSebelum);
+                $formattedDiterima = DecimalMoney::formatRupiah($nominalTunaiDiterima);
+                throw ValidationException::withMessages([
+                    'nominal_tunai_diterima' => "Nominal uang tunai diterima ({$formattedDiterima}) kurang dari sisa tagihan ({$formattedSisa}). Pelanggan tidak memiliki hak bayar akhir (KK-06).",
+                ]);
+            }
+
+            $nominalBayar = DecimalMoney::min($nominalTunaiDiterima, $sisaTagihanSebelum);
+            $kembalian = DecimalMoney::maxZero(
+                DecimalMoney::subtract($nominalTunaiDiterima, $nominalBayar)
+            );
+
+            $pembayaran = Pembayaran::create([
+                'nomor_nota' => $lockedTransaksi->nomor_nota,
+                'id_petugas' => null,
+                'id_petugas_antar' => $kurir->id_petugas_antar,
+                'id_pengantaran' => $lockedPengantaran->id_pengantaran,
+                'tanggal_bayar' => $now,
+                'jenis_bayar' => JenisBayar::PELUNASAN,
+                'metode_bayar' => MetodeBayar::TUNAI_COD,
+                'nominal_bayar' => $nominalBayar,
+            ]);
+
+            $totalDibayarSesudah = DecimalMoney::add($totalDibayarSebelum, $nominalBayar);
+            $statusPembayaranBaru = $this->pembayaranService->updateStatusLunas($lockedTransaksi, $totalDibayarSesudah);
+
+            $lockedTransaksi->load('pembayaran');
+            $hakBayar = $this->serahTerimaService->cekHakBayarAkhir($lockedTransaksi);
+            if (! $hakBayar['allowed']) {
+                $formattedSisaBaru = DecimalMoney::formatRupiah($hakBayar['sisa_tagihan']);
+                throw ValidationException::withMessages([
+                    'nominal_tunai_diterima' => "Pelanggan {$pelanggan->nama} masih memiliki sisa tagihan {$formattedSisaBaru} dan tidak memiliki hak bayar akhir (KK-06).",
+                ]);
+            }
+
+            $statusTransaksiSebelum = $this->enumValue($lockedTransaksi->status_transaksi);
+            $lockedTransaksi->update([
+                'status_transaksi' => StatusTransaksi::DIAMBIL,
+                'diambil_pada' => $now,
+            ]);
+
+            $lockedItem->update([
+                'status_terima_pelanggan' => StatusItemPengantaran::DITERIMA,
+                'alasan_gagal' => null,
+                'waktu_update' => $now,
+            ]);
+
+            $newTotalKas = DecimalMoney::add((string) $lockedPengantaran->total_kas_diterima, $nominalBayar);
+            $newStatusSetoran = $lockedPengantaran->status_setoran_kas === StatusSetoranKas::TIDAK_ADA_KAS
+                ? StatusSetoranKas::BELUM_DISETOR
+                : $lockedPengantaran->status_setoran_kas;
+
+            $lockedPengantaran->update([
+                'total_kas_diterima' => $newTotalKas,
+                'status_setoran_kas' => $newStatusSetoran,
+            ]);
+
+            $this->syncStatusPengantaran($lockedPengantaran);
+
+            AuditLog::create([
+                'user_id' => $actor?->id ?? $kurir->user_id,
+                'actor_role' => $actor !== null ? $this->enumValue($actor->role) : UserRole::PENGANTAR->value,
+                'action' => 'COD_PAYMENT_AND_HANDOVER',
+                'subject_type' => Transaksi::class,
+                'subject_id' => $lockedTransaksi->nomor_nota,
+                'payload_before' => [
+                    'status_transaksi' => $statusTransaksiSebelum,
+                    'status_pembayaran' => $this->enumValue($lockedTransaksi->status_pembayaran),
+                    'sisa_tagihan' => $sisaTagihanSebelum,
+                ],
+                'payload_after' => [
+                    'id_pembayaran' => $pembayaran->id_pembayaran,
+                    'id_pengantaran' => $lockedPengantaran->id_pengantaran,
+                    'id_item_antar' => $lockedItem->id_item_antar,
+                    'id_petugas_antar' => $kurir->id_petugas_antar,
+                    'nominal_tunai_diterima' => $nominalTunaiDiterima,
+                    'nominal_bayar' => $nominalBayar,
+                    'kembalian' => $kembalian,
+                    'status_transaksi' => StatusTransaksi::DIAMBIL->value,
+                    'status_pembayaran' => $this->enumValue($statusPembayaranBaru),
+                    'total_kas_diterima_sesi' => $newTotalKas,
+                    'status_setoran_kas' => $this->enumValue($newStatusSetoran),
+                    'diambil_pada' => $now->toIso8601String(),
+                ],
+                'created_at' => $now,
+            ]);
+
+            return [
+                'nominal_bayar' => $nominalBayar,
+                'nominal_tunai_diterima' => $nominalTunaiDiterima,
+                'kembalian' => $kembalian,
+                'total_kas_diterima' => $newTotalKas,
+                'status_setoran_kas' => $this->enumValue($newStatusSetoran),
+            ];
+        });
+    }
+
+    /**
+     * Courier submits cash-on-hand for cashier reconciliation once the delivery session is completed.
+     *
+     * @throws ValidationException|AuthorizationException
+     */
+    public function ajukanSetoranKas(
+        Pengantaran $pengantaran,
+        PetugasPengantaran $kurir,
+        ?User $actor = null
+    ): Pengantaran {
+        return DB::transaction(function () use ($pengantaran, $kurir, $actor): Pengantaran {
+            $now = now('Asia/Jakarta');
+
+            $lockedPengantaran = Pengantaran::query()
+                ->where('id_pengantaran', $pengantaran->id_pengantaran)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->ensureKurirOwnershipAllowed($lockedPengantaran, $kurir);
+
+            if ($lockedPengantaran->status_pengantaran !== StatusPengantaran::SELESAI) {
+                throw ValidationException::withMessages([
+                    'status_setoran_kas' => 'Sesi pengantaran harus berstatus SELESAI sebelum mengajukan setoran kas.',
+                ]);
+            }
+
+            if (DecimalMoney::lte((string) $lockedPengantaran->total_kas_diterima, '0.00')) {
+                throw ValidationException::withMessages([
+                    'status_setoran_kas' => 'Tidak ada penerimaan kas COD pada sesi pengantaran ini untuk disetorkan.',
+                ]);
+            }
+
+            if ($lockedPengantaran->status_setoran_kas !== StatusSetoranKas::BELUM_DISETOR) {
+                $currentStatus = $this->enumValue($lockedPengantaran->status_setoran_kas);
+                throw ValidationException::withMessages([
+                    'status_setoran_kas' => "Setoran kas hanya dapat diajukan jika berstatus BELUM_DISETOR (status saat ini: {$currentStatus}).",
+                ]);
+            }
+
+            $lockedPengantaran->update([
+                'status_setoran_kas' => StatusSetoranKas::MENUNGGU_VALIDASI,
+            ]);
+
+            AuditLog::create([
+                'user_id' => $actor?->id ?? $kurir->user_id,
+                'actor_role' => $actor !== null ? $this->enumValue($actor->role) : UserRole::PENGANTAR->value,
+                'action' => 'CASH_SETTLEMENT_SUBMITTED',
+                'subject_type' => Pengantaran::class,
+                'subject_id' => (string) $lockedPengantaran->id_pengantaran,
+                'payload_before' => [
+                    'status_setoran_kas' => StatusSetoranKas::BELUM_DISETOR->value,
+                ],
+                'payload_after' => [
+                    'status_setoran_kas' => StatusSetoranKas::MENUNGGU_VALIDASI->value,
+                    'total_kas_diterima' => (string) $lockedPengantaran->total_kas_diterima,
+                ],
+                'created_at' => $now,
+            ]);
+
+            return $lockedPengantaran;
+        });
+    }
+
+    /**
+     * Cashier verifies physical cash received from courier and approves reconciliation.
+     *
+     * @param  array{catatan_setoran?: ?string}  $data
+     *
+     * @throws ValidationException
+     */
+    public function validasiSetoranKas(
+        Pengantaran $pengantaran,
+        Petugas $petugas,
+        array $data = [],
+        ?User $actor = null
+    ): Pengantaran {
+        return DB::transaction(function () use ($pengantaran, $petugas, $data, $actor): Pengantaran {
+            $now = now('Asia/Jakarta');
+
+            $lockedPengantaran = Pengantaran::query()
+                ->where('id_pengantaran', $pengantaran->id_pengantaran)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedPengantaran->status_setoran_kas !== StatusSetoranKas::MENUNGGU_VALIDASI) {
+                $currentStatus = $this->enumValue($lockedPengantaran->status_setoran_kas);
+                throw ValidationException::withMessages([
+                    'status_setoran_kas' => "Hanya setoran kas berstatus MENUNGGU_VALIDASI yang dapat divalidasi kasir (status saat ini: {$currentStatus}).",
+                ]);
+            }
+
+            $catatan = isset($data['catatan_setoran']) && is_string($data['catatan_setoran'])
+                ? trim($data['catatan_setoran'])
+                : null;
+            if ($catatan === '') {
+                $catatan = null;
+            }
+
+            $lockedPengantaran->update([
+                'status_setoran_kas' => StatusSetoranKas::TERVALIDASI_KASIR,
+                'id_petugas_kasir_verifikasi' => $petugas->id_petugas,
+                'waktu_setor_kas' => $now,
+                'catatan_setoran' => $catatan,
+            ]);
+
+            AuditLog::create([
+                'user_id' => $actor?->id ?? $petugas->user_id,
+                'actor_role' => $actor !== null ? $this->enumValue($actor->role) : UserRole::PETUGAS->value,
+                'action' => 'CASH_RECONCILIATION_VALIDATED',
+                'subject_type' => Pengantaran::class,
+                'subject_id' => (string) $lockedPengantaran->id_pengantaran,
+                'payload_before' => [
+                    'status_setoran_kas' => StatusSetoranKas::MENUNGGU_VALIDASI->value,
+                    'id_petugas_kasir_verifikasi' => null,
+                    'waktu_setor_kas' => null,
+                ],
+                'payload_after' => [
+                    'status_setoran_kas' => StatusSetoranKas::TERVALIDASI_KASIR->value,
+                    'total_kas_diterima' => (string) $lockedPengantaran->total_kas_diterima,
+                    'id_petugas_kasir_verifikasi' => $petugas->id_petugas,
+                    'nama_kasir' => $petugas->nama_petugas,
+                    'waktu_setor_kas' => $now->toIso8601String(),
+                    'catatan_setoran' => $catatan,
+                ],
+                'created_at' => $now,
+            ]);
+
+            return $lockedPengantaran;
+        });
+    }
+
+    /**
+     * Retrieve static depot / central outlet location for routing map.
+     *
+     * @return array{nama: string, alamat: string, latitude: float, longitude: float}
+     */
+    public function getOutletLocation(): array
+    {
+        return [
+            'nama' => 'CleanWash Central Outlet',
+            'alamat' => 'Jl. Gejayan No. 10, Caturtunggal, Depok, Sleman, D.I. Yogyakarta',
+            'latitude' => -7.78287,
+            'longitude' => 110.36708,
+        ];
+    }
+
+    /**
      * Synchronize parent Pengantaran header status from its ItemPengantaran statuses.
      */
     public function syncStatusPengantaran(Pengantaran $pengantaran): StatusPengantaran
@@ -515,6 +844,7 @@ class PengantaranService
     {
         return Pengantaran::query()
             ->with($this->detailRelations())
+            ->withCount(['pembayaran as total_transaksi_cod' => fn ($query) => $query->where('metode_bayar', MetodeBayar::TUNAI_COD->value)])
             ->findOrFail($id);
     }
 
@@ -542,6 +872,7 @@ class PengantaranService
 
         $paginator = Pengantaran::query()
             ->with($this->detailRelations())
+            ->withCount(['pembayaran as total_transaksi_cod' => fn ($query) => $query->where('metode_bayar', MetodeBayar::TUNAI_COD->value)])
             ->when($scopedKurirId !== null, function ($query) use ($scopedKurirId): void {
                 $query->where('id_petugas_antar', $scopedKurirId);
             })
@@ -650,6 +981,8 @@ class PengantaranService
                 'pelanggan.nama as pelanggan_nama',
                 'pelanggan.no_telepon as pelanggan_no_telepon',
                 'pelanggan.alamat as pelanggan_alamat',
+                'pelanggan.latitude as pelanggan_latitude',
+                'pelanggan.longitude as pelanggan_longitude',
                 'pelanggan.boleh_bayar_akhir as pelanggan_boleh_bayar_akhir',
                 'jenis_layanan.id_layanan as layanan_id',
                 'jenis_layanan.nama_layanan as layanan_nama',
@@ -693,6 +1026,8 @@ class PengantaranService
                         'nama' => (string) $transaksi->getAttribute('pelanggan_nama'),
                         'no_telepon' => (string) $transaksi->getAttribute('pelanggan_no_telepon'),
                         'alamat' => (string) $transaksi->getAttribute('pelanggan_alamat'),
+                        'latitude' => $transaksi->getAttribute('pelanggan_latitude') !== null ? (float) $transaksi->getAttribute('pelanggan_latitude') : null,
+                        'longitude' => $transaksi->getAttribute('pelanggan_longitude') !== null ? (float) $transaksi->getAttribute('pelanggan_longitude') : null,
                         'boleh_bayar_akhir' => (bool) $transaksi->getAttribute('pelanggan_boleh_bayar_akhir'),
                     ],
                     'layanan' => [
@@ -734,6 +1069,12 @@ class PengantaranService
             fn (ItemPengantaran $item): bool => $item->status_terima_pelanggan === StatusItemPengantaran::GAGAL
         )->count();
 
+        $totalTransaksiCod = array_key_exists('total_transaksi_cod', $pengantaran->getAttributes())
+            ? (int) $pengantaran->getAttribute('total_transaksi_cod')
+            : ($pengantaran->relationLoaded('pembayaran')
+                ? $pengantaran->pembayaran->where('metode_bayar', MetodeBayar::TUNAI_COD)->count()
+                : (int) $pengantaran->pembayaran()->where('metode_bayar', MetodeBayar::TUNAI_COD)->count());
+
         return [
             'id_pengantaran' => $pengantaran->id_pengantaran,
             'id_petugas_antar' => $pengantaran->id_petugas_antar,
@@ -741,6 +1082,13 @@ class PengantaranService
                 ? $pengantaran->tanggal_pengantaran->toDateString()
                 : (string) $pengantaran->tanggal_pengantaran,
             'status_pengantaran' => $this->enumValue($pengantaran->status_pengantaran),
+            'total_kas_diterima' => (string) ($pengantaran->total_kas_diterima ?? '0.00'),
+            'status_setoran_kas' => $this->enumValue($pengantaran->status_setoran_kas ?? StatusSetoranKas::TIDAK_ADA_KAS),
+            'total_transaksi_cod' => $totalTransaksiCod,
+            'id_petugas_kasir_verifikasi' => $pengantaran->id_petugas_kasir_verifikasi,
+            'nama_kasir_verifikasi' => $pengantaran->petugasKasirVerifikasi?->nama_petugas,
+            'waktu_setor_kas' => $pengantaran->waktu_setor_kas?->toISOString(),
+            'catatan_setoran' => $pengantaran->catatan_setoran,
             'created_at' => $pengantaran->created_at?->toISOString(),
             'updated_at' => $pengantaran->updated_at?->toISOString(),
             'petugas_pengantaran' => [
@@ -841,6 +1189,8 @@ class PengantaranService
                     'nama' => $pelanggan->nama,
                     'no_telepon' => $pelanggan->no_telepon,
                     'alamat' => $pelanggan->alamat,
+                    'latitude' => $pelanggan->latitude !== null ? (float) $pelanggan->latitude : null,
+                    'longitude' => $pelanggan->longitude !== null ? (float) $pelanggan->longitude : null,
                     'boleh_bayar_akhir' => (bool) $pelanggan->boleh_bayar_akhir,
                 ],
                 'layanan' => [
@@ -862,6 +1212,8 @@ class PengantaranService
     {
         return [
             'petugasPengantaran',
+            'petugasKasirVerifikasi',
+            'pembayaran' => fn ($query) => $query->where('metode_bayar', MetodeBayar::TUNAI_COD),
             'itemPengantaran' => fn ($query) => $query->orderBy('id_item_antar'),
             'itemPengantaran.transaksi' => fn ($query) => $query
                 ->withCount('detailPakaian')
@@ -1185,6 +1537,20 @@ class PengantaranService
         }
 
         return DecimalMoney::toDecimalString(DecimalMoney::toCents((string) $rawAmount));
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function normalizeMoney(string $amount, string $field): string
+    {
+        try {
+            return DecimalMoney::toDecimalString(DecimalMoney::toCents($amount));
+        } catch (InvalidArgumentException) {
+            throw ValidationException::withMessages([
+                $field => 'Format nominal uang tidak valid.',
+            ]);
+        }
     }
 
     private function enumValue(mixed $value): string

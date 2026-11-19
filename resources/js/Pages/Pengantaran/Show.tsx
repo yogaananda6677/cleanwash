@@ -3,16 +3,23 @@ import {
     AlertTriangle,
     ArrowLeft,
     ArrowRight,
+    Banknote,
     CalendarClock,
     CheckCircle2,
+    ExternalLink,
+    HandCoins,
     Info,
     MapPin,
+    Navigation,
     PackageCheck,
     Phone,
+    ShieldCheck,
     Truck,
     XCircle,
 } from 'lucide-react';
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import CodPaymentModal from '@/Components/CodPaymentModal';
+import CourierMap from '@/Components/CourierMap';
 import MetadataRow from '@/Components/MetadataRow';
 import Modal from '@/Components/Modal';
 import {
@@ -24,6 +31,7 @@ import {
     StatusBadge,
     TransactionStatusBadge,
 } from '@/Components/StatusBadge';
+import ValidasiSetoranKasModal from '@/Components/ValidasiSetoranKasModal';
 import AppLayout from '@/Layouts/AppLayout';
 import {
     formatRupiah,
@@ -48,6 +56,7 @@ export default function PengantaranShow({
     auth,
     pengantaran,
     kurirOptions,
+    outletLocation,
 }: PengantaranShowProps) {
     const isPetugas = auth.user?.role === 'PETUGAS';
     const isPengantar = auth.user?.role === 'PENGANTAR';
@@ -73,6 +82,10 @@ export default function PengantaranShow({
     const [failClientError, setFailClientError] = useState<string | null>(null);
     const [rescheduleTarget, setRescheduleTarget] =
         useState<ItemPengantaranDetail | null>(null);
+
+    const [codTarget, setCodTarget] = useState<ItemPengantaranDetail | null>(null);
+    const [validasiKasModalOpen, setValidasiKasModalOpen] = useState(false);
+    const [submittingSetoran, setSubmittingSetoran] = useState(false);
 
     const activeKurirOptions = useMemo(
         () => kurirOptions.filter((kurir) => kurir.is_active),
@@ -105,6 +118,22 @@ export default function PengantaranShow({
             {
                 preserveScroll: true,
                 onFinish: () => setStartingSession(false),
+            },
+        );
+    };
+
+    const handleAjukanSetoranKas = () => {
+        if (submittingSetoran || !isAssignedKurir) {
+            return;
+        }
+
+        setSubmittingSetoran(true);
+        router.post(
+            `/pengantaran/${pengantaran.id_pengantaran}/ajukan-setoran`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setSubmittingSetoran(false),
             },
         );
     };
@@ -354,6 +383,107 @@ export default function PengantaranShow({
                     </div>
                 </div>
 
+                {/* Cash on Hand Tracker & Reconciliation Widget */}
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/75 p-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 shadow-2xs">
+                                <Banknote className="h-6 w-6" aria-hidden="true" />
+                            </div>
+                            <div>
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                    Kas Tunai COD di Tangan Kurir
+                                </span>
+                                <div className="flex items-baseline gap-2">
+                                    <span className="font-mono text-xl font-black text-slate-900">
+                                        {formatRupiah(pengantaran.total_kas_diterima)}
+                                    </span>
+                                    <span className="text-xs text-slate-500 font-medium">
+                                        ({pengantaran.total_transaksi_cod} Transaksi COD)
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            {/* Status Setoran Kas Badge */}
+                            {pengantaran.status_setoran_kas === 'TIDAK_ADA_KAS' && (
+                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                                    Tidak Ada Kas COD
+                                </span>
+                            )}
+                            {pengantaran.status_setoran_kas === 'BELUM_DISETOR' && (
+                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">
+                                    Belum Disetor ke Kasir
+                                </span>
+                            )}
+                            {pengantaran.status_setoran_kas === 'MENUNGGU_VALIDASI' && (
+                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-100 px-3 py-1.5 text-xs font-bold text-blue-800">
+                                    Menunggu Verifikasi Kasir
+                                </span>
+                            )}
+                            {pengantaran.status_setoran_kas === 'TERVALIDASI_KASIR' && (
+                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800">
+                                    Tervalidasi Kasir
+                                </span>
+                            )}
+
+                            {/* Courier Submit Cash Action */}
+                            {isAssignedKurir &&
+                                pengantaran.status_pengantaran === 'SELESAI' &&
+                                pengantaran.status_setoran_kas === 'BELUM_DISETOR' &&
+                                parseFloat(pengantaran.total_kas_diterima) > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleAjukanSetoranKas}
+                                        disabled={submittingSetoran}
+                                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-amber-700 transition"
+                                    >
+                                        <HandCoins className="h-4 w-4" aria-hidden="true" />
+                                        <span>{submittingSetoran ? 'Mengajukan...' : 'Ajukan Setoran Kas ke Kasir'}</span>
+                                    </button>
+                                )}
+
+                            {/* Cashier Validate Cash Action */}
+                            {isPetugas && pengantaran.status_setoran_kas === 'MENUNGGU_VALIDASI' && (
+                                <button
+                                    type="button"
+                                    onClick={() => setValidasiKasModalOpen(true)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition"
+                                >
+                                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                                    <span>Validasi & Terima Setoran Kas</span>
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Verification Details if Validated */}
+                    {pengantaran.status_setoran_kas === 'TERVALIDASI_KASIR' && (
+                        <div className="mt-3 pt-3 border-t border-slate-200/80 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <span>
+                                Diverifikasi oleh:{' '}
+                                <strong className="text-slate-900">
+                                    {pengantaran.nama_kasir_verifikasi || 'Petugas Kasir'}
+                                </strong>
+                            </span>
+                            {pengantaran.waktu_setor_kas && (
+                                <span>
+                                    Waktu:{' '}
+                                    <strong className="text-slate-900">
+                                        {formatTanggal(pengantaran.waktu_setor_kas, { withTime: true })}
+                                    </strong>
+                                </span>
+                            )}
+                            {pengantaran.catatan_setoran && (
+                                <span>
+                                    Catatan: <em>&ldquo;{pengantaran.catatan_setoran}&rdquo;</em>
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+
                 {isAssignedKurir &&
                     pengantaran.status_pengantaran === 'DIJADWALKAN' && (
                         <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-[#DBEAFE] border-l-4 border-l-[#2563EB] bg-[#EFF6FF] px-4 py-3 text-xs text-[#1D4ED8] sm:flex-row sm:items-center">
@@ -382,6 +512,14 @@ export default function PengantaranShow({
                             </button>
                         </div>
                     )}
+            </section>
+
+            {/* Courier Multi-Stop Visual Route Map */}
+            <section className="mt-6">
+                <CourierMap
+                    outlet={outletLocation}
+                    items={pengantaran.items}
+                />
             </section>
 
             {/* Delivery Items Cards (Mobile-First 390px Ergonomics) */}
@@ -414,6 +552,13 @@ export default function PengantaranShow({
                         item.transaksi.pelanggan.boleh_bayar_akhir;
                     const isUpdatingThis =
                         updatingItemId === item.id_item_antar;
+
+                    const hasCoordinates =
+                        item.transaksi.pelanggan.latitude !== null &&
+                        item.transaksi.pelanggan.longitude !== null;
+                    const mapsUrl = hasCoordinates
+                        ? `https://www.google.com/maps/dir/?api=1&destination=${item.transaksi.pelanggan.latitude},${item.transaksi.pelanggan.longitude}`
+                        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.transaksi.pelanggan.alamat)}`;
 
                     return (
                         <article
@@ -488,16 +633,22 @@ export default function PengantaranShow({
                                                 </p>
                                             </div>
                                         </div>
-                                        <div className="border-t border-[#D8E2E6]/80 pt-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D8E2E6]/80 pt-2">
                                             <a
-                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.transaksi.pelanggan.alamat)}`}
+                                                href={mapsUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 className="inline-flex min-h-[2.25rem] w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#1D4ED8] sm:w-auto"
                                             >
-                                                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                                <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                                 <span>Buka Rute di Google Maps</span>
+                                                <ExternalLink className="h-3 w-3 opacity-70" aria-hidden="true" />
                                             </a>
+                                            {hasCoordinates && (
+                                                <span className="font-mono text-[0.6875rem] text-[#64748B]">
+                                                    GPS: {item.transaksi.pelanggan.latitude}, {item.transaksi.pelanggan.longitude}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
 
@@ -693,6 +844,31 @@ export default function PengantaranShow({
                             {/* Touch-Friendly Action Bar */}
                             <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                                    {isAssignedKurir &&
+                                        item.status_terima_pelanggan ===
+                                            'DALAM_PERJALANAN' &&
+                                        sisaCents > 0 && (
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    updatingItemId !== null
+                                                }
+                                                onClick={() =>
+                                                    setCodTarget(item)
+                                                }
+                                                className="inline-flex min-h-[3rem] w-full items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-[#047857] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800 disabled:opacity-50 sm:w-auto"
+                                            >
+                                                <Banknote
+                                                    className="h-4 w-4 shrink-0"
+                                                    aria-hidden="true"
+                                                />
+                                                <span>
+                                                    Terima Pembayaran COD &amp;
+                                                    Serahkan
+                                                </span>
+                                            </button>
+                                        )}
+
                                     {isAssignedKurir &&
                                         item.status_berikutnya.map(
                                             (nextStatus) => {
@@ -1157,6 +1333,20 @@ export default function PengantaranShow({
                     </form>
                 )}
             </Modal>
+
+            {/* Modal Dialog COD Payment (Kurir) */}
+            <CodPaymentModal
+                isOpen={codTarget !== null}
+                onClose={() => setCodTarget(null)}
+                item={codTarget}
+            />
+
+            {/* Modal Dialog Validasi Setoran Kas (Petugas Loket) */}
+            <ValidasiSetoranKasModal
+                isOpen={validasiKasModalOpen}
+                onClose={() => setValidasiKasModalOpen(false)}
+                pengantaran={pengantaran}
+            />
         </AppLayout>
     );
 }

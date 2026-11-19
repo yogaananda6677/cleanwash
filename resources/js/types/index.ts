@@ -80,11 +80,19 @@ export interface DashboardIndexProps extends SharedPageProps {
     summary: DashboardSummary;
 }
 
+export type StatusSetoranKas =
+    | 'TIDAK_ADA_KAS'
+    | 'BELUM_DISETOR'
+    | 'MENUNGGU_VALIDASI'
+    | 'TERVALIDASI_KASIR';
+
 export interface PelangganItem {
     id_pelanggan: number;
     nama: string;
     no_telepon: string;
     alamat: string;
+    latitude?: number | null;
+    longitude?: number | null;
     boleh_bayar_akhir: boolean;
     transaksi_count?: number;
     created_at: string;
@@ -423,7 +431,7 @@ export interface ItemPengantaranDetail extends ItemPengantaranSummary {
         diambil_pada: string | null;
         pelanggan: Pick<
             PelangganItem,
-            'id_pelanggan' | 'nama' | 'no_telepon' | 'alamat' | 'boleh_bayar_akhir'
+            'id_pelanggan' | 'nama' | 'no_telepon' | 'alamat' | 'latitude' | 'longitude' | 'boleh_bayar_akhir'
         >;
         layanan: Pick<
             JenisLayananItem,
@@ -439,6 +447,13 @@ export interface PengantaranSummary {
     id_petugas_antar: number;
     tanggal_pengantaran: string;
     status_pengantaran: StatusPengantaran;
+    total_kas_diterima: string;
+    status_setoran_kas: StatusSetoranKas;
+    total_transaksi_cod: number;
+    id_petugas_kasir_verifikasi: number | null;
+    nama_kasir_verifikasi?: string | null;
+    waktu_setor_kas: string | null;
+    catatan_setoran: string | null;
     created_at: string;
     updated_at: string;
     petugas_pengantaran: {
@@ -462,7 +477,7 @@ export interface EligiblePengantaranTransaksiOption {
     has_previous_failed_delivery: boolean;
     pelanggan: Pick<
         PelangganItem,
-        'id_pelanggan' | 'nama' | 'no_telepon' | 'alamat' | 'boleh_bayar_akhir'
+        'id_pelanggan' | 'nama' | 'no_telepon' | 'alamat' | 'latitude' | 'longitude' | 'boleh_bayar_akhir'
     >;
     layanan: Pick<
         JenisLayananItem,
@@ -484,9 +499,17 @@ export interface PengantaranIndexProps extends SharedPageProps {
     statusCounts: Record<StatusPengantaran, number>;
 }
 
+export interface OutletLocation {
+    nama: string;
+    alamat: string;
+    latitude: number;
+    longitude: number;
+}
+
 export interface PengantaranShowProps extends SharedPageProps {
     pengantaran: PengantaranSummary;
     kurirOptions: KurirOption[];
+    outletLocation: OutletLocation;
 }
 
 export interface SerahTerimaIndexProps extends SharedPageProps {

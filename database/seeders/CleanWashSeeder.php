@@ -87,18 +87,24 @@ class CleanWashSeeder extends Seeder
                 'no_telepon' => '081234567801',
                 'nama' => 'Siti Aminah',
                 'alamat' => 'Jl. Melati No. 12, Yogyakarta',
+                'latitude' => -7.77123000,
+                'longitude' => 110.37812000,
                 'boleh_bayar_akhir' => false,
             ],
             [
                 'no_telepon' => '081234567802',
                 'nama' => 'Bapak Hendra Wijaya',
                 'alamat' => 'Jl. Kaliurang KM 6 No. 45, Yogyakarta',
+                'latitude' => -7.75540000,
+                'longitude' => 110.38120000,
                 'boleh_bayar_akhir' => true,
             ],
             [
                 'no_telepon' => '081234567803',
                 'nama' => 'Dewi Lestari',
                 'alamat' => 'Jl. Gejayan No. 88, Sleman',
+                'latitude' => -7.77980000,
+                'longitude' => 110.38890000,
                 'boleh_bayar_akhir' => false,
             ],
         ];
@@ -109,6 +115,8 @@ class CleanWashSeeder extends Seeder
                 [
                     'nama' => $customer['nama'],
                     'alamat' => $customer['alamat'],
+                    'latitude' => $customer['latitude'],
+                    'longitude' => $customer['longitude'],
                     'boleh_bayar_akhir' => $customer['boleh_bayar_akhir'],
                 ]
             );

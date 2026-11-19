@@ -59,6 +59,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/insiden/{laporan}/konfirmasi', [InsidenController::class, 'konfirmasi'])->name('insiden.konfirmasi');
 
         Route::post('/pengantaran', [PengantaranController::class, 'store'])->name('pengantaran.store');
+        Route::post('/pengantaran/{pengantaran}/validasi-setoran', [PengantaranController::class, 'validasiSetoranKas'])
+            ->whereNumber('pengantaran')
+            ->name('pengantaran.validasi-setoran');
     });
 
     Route::middleware('role:PEGAWAI')->group(function () {
@@ -77,9 +80,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/pengantaran/item/{item}/status', [PengantaranController::class, 'updateItemStatus'])
             ->whereNumber('item')
             ->name('pengantaran.item.status');
+        Route::post('/pengantaran/item/{item}/terima-cod', [PengantaranController::class, 'terimaCod'])
+            ->whereNumber('item')
+            ->name('pengantaran.item.terima-cod');
         Route::post('/pengantaran/{pengantaran}/mulai', [PengantaranController::class, 'mulai'])
             ->whereNumber('pengantaran')
             ->name('pengantaran.mulai');
+        Route::post('/pengantaran/{pengantaran}/ajukan-setoran', [PengantaranController::class, 'ajukanSetoranKas'])
+            ->whereNumber('pengantaran')
+            ->name('pengantaran.ajukan-setoran');
     });
 
     Route::middleware('role:PETUGAS,PENGANTAR')->group(function () {

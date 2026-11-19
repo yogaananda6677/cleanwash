@@ -664,7 +664,89 @@
 - **Keputusan / Blocker / Catatan Napkin:**
   - Zero regression: seluruh 115 unit & feature backend tests dan seluruh 10 live browser Playwright E2E tests lulus 100%.
 - **Next Exact Action:**
-  - Commit dan push ke repository GitHub `origin/main`.
+  - Siap menerima persetujuan user atas spesifikasi Courier Map & COD Cash Management untuk eksekusi implementasi.
+
+---
+
+### [#042] 2026-11-19 11:15 — Product Manager (`product-manager`) — Spesifikasi Fitur Courier Multi-Stop Map, COD & Cash Reconciliation
+- **Status:** `DONE` (`SPECIFICATION_LOCKED`)
+- **Ringkasan Kegiatan:**
+  - Melakukan Context Sync (`MEMORY.md`, `WRITE.md` `#039`–`#041`, `PRD.md`, `.claude/napkin.md`, `PengantaranService.php`, `Pengantaran/Show.tsx`).
+  - Merancang arsitektur penyelesaian gap operasional COD vs `KK-06`: Pembayaran pelunasan tunai COD dieksekusi dalam transaksi DB atomik sebelum verifikasi serah terima, sehingga saat pakaian diserahkan status nota sudah `LUNAS` (`sisa_tagihan = '0.00'`), menjamin **100% kepatuhan invarian `KK-06`**.
+  - Merancang arsitektur akuntabilitas kas kurir (*Cash on Hand Tracker*) dan alur rekonsiliasi kas kurir ke kasir loket dengan prinsip *Separation of Duties* (`PENGANTAR` hanya mengajukan, `PETUGAS` memvalidasi fisik uang).
+  - Merancang arsitektur visualisasi peta multi-stop kurir berbasis **Leaflet.js + OpenStreetMap (OSM)** yang ringan (~40KB), gratis tanpa API key/billing Google, mobile-friendly, dengan fallback navigasi Google Maps turn-by-turn.
+  - Menyusun dokumen spesifikasi lengkap di `docs/phases/COURIER_MAPS_AND_CASH_SPEC.md` berisi latar belakang, ADR-018 & ADR-019, Sequence Diagram, Acceptance Criteria (`AC-COD-01` s.d. `AC-COD-06`), skema migrasi database 3 tabel, kontrak routes & API, dan tipe TypeScript strict.
+- **File Dibuat / Diubah:**
+### [#043] 2026-11-19 12:30 — Primary Agent & Fullstack — Implementasi & Verifikasi Penuh Courier Multi-Stop Map, COD Payment & Cash Reconciliation
+- **Status:** `DONE` (`ALL_TESTS_PASS`)
+- **Ringkasan Kegiatan:**
+  - **1. Database Migrations & Enums**:
+    - `database/migrations/2026_11_19_000001_add_coordinates_to_pelanggan_table.php`: menambahkan kolom `latitude` dan `longitude` (DECIMAL 10,8 & 11,8) pada tabel `pelanggan`.
+    - `database/migrations/2026_11_19_000002_add_cod_fields_to_pembayaran_table.php`: membuat `id_petugas` nullable, menambahkan `id_petugas_antar`, `metode_bayar` (`TUNAI_LOKET`, `TUNAI_COD`), dan `id_pengantaran`.
+    - `database/migrations/2026_11_19_000003_add_cash_settlement_to_pengantaran_table.php`: menambahkan `total_kas_diterima`, `status_setoran_kas`, `id_petugas_kasir_verifikasi`, `waktu_setor_kas`, dan `catatan_setoran`.
+    - Membuat enum PHP `app/Enums/StatusSetoranKas.php` (`TIDAK_ADA_KAS`, `BELUM_DISETOR`, `MENUNGGU_VALIDASI`, `TERVALIDASI_KASIR`) dan `app/Enums/MetodeBayar.php` (`TUNAI_LOKET`, `TUNAI_COD`).
+    - Memperbarui seeder `database/seeders/CleanWashSeeder.php` dengan koordinat Sleman/Yogyakarta nyata untuk pelanggan sample.
+  - **2. Backend Domain Logic & Security Guardrails**:
+    - Menambahkan method helper `min` dan `max` pada `app/Support/DecimalMoney.php`.
+    - Mengimplementasikan `terimaPelunasanCod(...)` di `app/Services/PengantaranService.php`: pencatatan pembayaran `PELUNASAN` dengan metode `TUNAI_COD` dalam `DB::transaction()` dengan `lockForUpdate()`, penyesuaian `sisa_tagihan = '0.00'` dan `status_pembayaran = 'LUNAS'` sebelum `cekHakBayarAkhir()` dievaluasi, sehingga serah terima pakaian langsung sah dan **memenuhi 100% invarian `KK-06`**.
+    - Mengimplementasikan `ajukanSetoranKas(...)` untuk kurir dan `validasiSetoranKas(...)` untuk kasir loket dengan proteksi *Separation of Duties*.
+    - Menambahkan endpoint `POST /pengantaran/item/{item}/terima-cod`, `POST /pengantaran/{pengantaran}/ajukan-setoran`, `POST /pengantaran/{pengantaran}/validasi-setoran` di `routes/web.php` beserta policy otorisasi `PengantaranPolicy` dan request validation classes.
+  - **3. Frontend Interactive Leaflet Map & Modals**:
+    - Mengintegrasikan library `leaflet` + `@types/leaflet` dengan tiles OpenStreetMap gratis tanpa API key/billing Google.
+    - Membuat komponen `resources/js/Components/CourierMap.tsx`: depot marker CleanWash Yogyakarta, numbered custom SVG stop pin (#1, #2, ...) berkode warna status, rute polyline, interactive popups, dan tombol navigasi langsung Google Maps turn-by-turn.
+    - Membuat komponen `resources/js/Components/CodPaymentModal.tsx`: modal kalkulator kembalian real-time, bill summary, quick denomination chips, dan peringatan kekurangan uang tunai.
+    - Membuat komponen `resources/js/Components/ValidasiSetoranKasModal.tsx`: modal verifikasi penerimaan fisik uang tunai di kasir dengan audit note.
+    - Memperbarui `resources/js/Pages/Pengantaran/Show.tsx`: widget Cash on Hand Tracker, section Peta Rute Multi-Stop, tombol COD payment pada item `DALAM_PERJALANAN`, dan tombol navigasi GPS.
+    - Memperbarui `resources/js/Pages/Pengantaran/Index.tsx`: indikator status kas COD pada mobile card dan tabel desktop.
+  - **4. Pengujian Otomatis & Bukti Verifikasi**:
+    - Menulis unit & feature test backend `tests/Feature/PengantaranCodAndCashSettlementTest.php` (3 test, 77 assertions).
+    - Menulis live browser Playwright E2E suite `tests/e2e/courier-map-and-cod.spec.ts` (3 test skenario lengkap end-to-end kurir & kasir).
+    - Menghasilkan 4 screenshot bukti visual baru:
+      - `34-kurir-leaflet-interactive-map.png`
+      - `35-kurir-modal-cod-calculator.png`
+      - `36-kurir-cash-on-hand-tracker.png`
+      - `37-kasir-validasi-setoran-kas.png`
+- **File Dibuat / Diubah:**
+  - `database/migrations/2026_11_19_000001_add_coordinates_to_pelanggan_table.php`
+  - `database/migrations/2026_11_19_000002_add_cod_fields_to_pembayaran_table.php`
+  - `database/migrations/2026_11_19_000003_add_cash_settlement_to_pengantaran_table.php`
+  - `app/Enums/StatusSetoranKas.php`
+  - `app/Enums/MetodeBayar.php`
+  - `app/Models/Pelanggan.php`
+  - `app/Models/Pembayaran.php`
+  - `app/Models/Pengantaran.php`
+  - `app/Policies/PengantaranPolicy.php`
+  - `app/Http/Requests/Pengantaran/TerimaCodRequest.php`
+  - `app/Http/Requests/Pengantaran/ValidasiSetoranKasRequest.php`
+  - `app/Support/DecimalMoney.php`
+  - `app/Services/PengantaranService.php`
+  - `app/Http/Controllers/PengantaranController.php`
+  - `routes/web.php`
+  - `resources/css/app.css`
+  - `resources/js/types/index.ts`
+  - `resources/js/Components/CourierMap.tsx`
+  - `resources/js/Components/CodPaymentModal.tsx`
+  - `resources/js/Components/ValidasiSetoranKasModal.tsx`
+  - `resources/js/Pages/Pengantaran/Show.tsx`
+  - `resources/js/Pages/Pengantaran/Index.tsx`
+  - `tests/Feature/PengantaranCodAndCashSettlementTest.php`
+  - `tests/e2e/courier-map-and-cod.spec.ts`
+  - `tests/e2e/landing-and-mobile.spec.ts`
+  - `WRITE.md`
+- **Verifikasi / Bukti Uji:**
+  - `./vendor/bin/pint --test` -> `{"tool":"pint","result":"passed"}` (`exit code 0`)
+  - `npx tsc --noEmit` -> `0 errors` (`exit code 0`)
+  - `npm run build` -> `built in 4.03s` (`exit code 0`)
+  - `php artisan test` -> `118 passed (4307 assertions)` (`exit code 0`)
+  - `npx playwright test` -> `13 passed (1.6m)` (`exit code 0`)
+  - Seluruh 4 screenshot bukti UI terverifikasi presisi, kontras tinggi, dan responsif.
+- **Keputusan / Blocker / Catatan Napkin:**
+  - Invarian `KK-06` terbukti 100% terlindungi tanpa ada jalan pintas illegal status.
+  - Zero regression: seluruh 118 unit/feature PHP test dan 13 Playwright browser E2E test lulus 100%.
+- **Next Exact Action:**
+  - Fitur selesai sempurna dan siap dipresentasikan kepada user.
+
+
 
 
 

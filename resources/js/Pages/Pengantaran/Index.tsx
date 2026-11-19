@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowRight,
+    Banknote,
     CheckCircle2,
     Clock,
     MapPin,
@@ -560,6 +561,12 @@ export default function PengantaranIndex({
                                                         {sesi.item_gagal_count} Gagal
                                                     </StatusBadge>
                                                 )}
+                                                {parseFloat(sesi.total_kas_diterima) > 0 && (
+                                                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                                        <Banknote className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                                        COD: {formatRupiah(sesi.total_kas_diterima)}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
 
@@ -738,6 +745,12 @@ export default function PengantaranIndex({
                                                         /{sesi.total_item} item
                                                         tuntas
                                                     </p>
+                                                    {parseFloat(sesi.total_kas_diterima) > 0 && (
+                                                        <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                                                            <Banknote className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                                            <span>COD: {formatRupiah(sesi.total_kas_diterima)}</span>
+                                                        </div>
+                                                    )}
                                                 </td>
 
                                                 <td className="px-5 py-4">

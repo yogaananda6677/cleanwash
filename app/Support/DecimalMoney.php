@@ -275,6 +275,16 @@ final class DecimalMoney
         return self::compare($left, $right) === 0;
     }
 
+    public static function min(string $left, string $right): string
+    {
+        return self::lte($left, $right) ? $left : $right;
+    }
+
+    public static function max(string $left, string $right): string
+    {
+        return self::gte($left, $right) ? $left : $right;
+    }
+
     /**
      * Format a decimal money string into Indonesian Rupiah (e.g. "Rp 12.500" or "Rp 12.500,50").
      */
