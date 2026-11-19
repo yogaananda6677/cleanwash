@@ -13,6 +13,7 @@ use App\Models\Pegawai;
 use App\Models\Pelanggan;
 use App\Models\Petugas;
 use App\Models\PetugasPengantaran;
+use App\Models\Satuan;
 use App\Models\TahapLayanan;
 use App\Models\User;
 use App\Models\Voucher;
@@ -27,6 +28,7 @@ class CleanWashSeeder extends Seeder
     public function run(): void
     {
         $this->seedStaff();
+        $this->seedSatuan();
         $this->seedPelanggan();
         $this->seedLayanan();
         $this->seedVoucher();
@@ -130,7 +132,7 @@ class CleanWashSeeder extends Seeder
                 'nama_layanan' => 'Cuci Setrika',
                 'tingkat_kecepatan' => TingkatKecepatan::REGULER,
                 'metode_hitung' => MetodeHitung::BERAT,
-                'satuan' => SatuanLayanan::KG,
+                'satuan' => SatuanLayanan::KG->value,
                 'harga_satuan' => '8000.00',
                 'perlu_setrika' => true,
             ],
@@ -138,7 +140,7 @@ class CleanWashSeeder extends Seeder
                 'nama_layanan' => 'Cuci Setrika',
                 'tingkat_kecepatan' => TingkatKecepatan::EXPRESS,
                 'metode_hitung' => MetodeHitung::BERAT,
-                'satuan' => SatuanLayanan::KG,
+                'satuan' => SatuanLayanan::KG->value,
                 'harga_satuan' => '14000.00',
                 'perlu_setrika' => true,
             ],
@@ -146,7 +148,7 @@ class CleanWashSeeder extends Seeder
                 'nama_layanan' => 'Cuci Sepatu',
                 'tingkat_kecepatan' => TingkatKecepatan::REGULER,
                 'metode_hitung' => MetodeHitung::JUMLAH,
-                'satuan' => SatuanLayanan::PCS,
+                'satuan' => SatuanLayanan::PCS->value,
                 'harga_satuan' => '25000.00',
                 'perlu_setrika' => false,
             ],
@@ -154,7 +156,7 @@ class CleanWashSeeder extends Seeder
                 'nama_layanan' => 'Cuci Sepatu',
                 'tingkat_kecepatan' => TingkatKecepatan::EXPRESS,
                 'metode_hitung' => MetodeHitung::JUMLAH,
-                'satuan' => SatuanLayanan::PCS,
+                'satuan' => SatuanLayanan::PCS->value,
                 'harga_satuan' => '40000.00',
                 'perlu_setrika' => false,
             ],
@@ -226,6 +228,54 @@ class CleanWashSeeder extends Seeder
                     'masa_berlaku' => $voucher['masa_berlaku'],
                     'status_penggunaan' => $voucher['status_penggunaan'],
                 ]
+            );
+        }
+    }
+
+    private function seedSatuan(): void
+    {
+        $units = [
+            [
+                'kode_satuan' => 'kg',
+                'nama_satuan' => 'Kilogram (kg)',
+                'metode_hitung' => 'BERAT',
+                'keterangan' => 'Satuan timbangan laundry kiloan',
+                'is_active' => true,
+            ],
+            [
+                'kode_satuan' => 'pcs',
+                'nama_satuan' => 'Pieces (pcs)',
+                'metode_hitung' => 'JUMLAH',
+                'keterangan' => 'Satuan hitungan per potong umum',
+                'is_active' => true,
+            ],
+            [
+                'kode_satuan' => 'pasang',
+                'nama_satuan' => 'Pasang (Sepatu, Sandal, Kaus Kaki)',
+                'metode_hitung' => 'JUMLAH',
+                'keterangan' => 'Satuan khusus alas kaki berpasangan',
+                'is_active' => true,
+            ],
+            [
+                'kode_satuan' => 'lembar',
+                'nama_satuan' => 'Lembar (Sprei, Selimut, Gorden)',
+                'metode_hitung' => 'JUMLAH',
+                'keterangan' => 'Satuan tekstil lembaran / bedding',
+                'is_active' => true,
+            ],
+            [
+                'kode_satuan' => 'stel',
+                'nama_satuan' => 'Stel (Jas, Seragam, Setelan)',
+                'metode_hitung' => 'JUMLAH',
+                'keterangan' => 'Satuan setelan atasan & bawahan terpadu',
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($units as $unit) {
+            Satuan::updateOrCreate(
+                ['kode_satuan' => $unit['kode_satuan']],
+                $unit
             );
         }
     }

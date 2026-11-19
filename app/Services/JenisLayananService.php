@@ -6,6 +6,7 @@ use App\Enums\MetodeHitung;
 use App\Enums\SatuanLayanan;
 use App\Enums\TahapProduksi;
 use App\Models\JenisLayanan;
+use App\Models\Satuan;
 use App\Models\TahapLayanan;
 use App\Support\DecimalMoney;
 use App\Support\SqlLike;
@@ -177,10 +178,22 @@ class JenisLayananService
             ]);
         }
 
-        if ($metodeHitung === MetodeHitung::JUMLAH->value && $satuan !== SatuanLayanan::PCS->value) {
-            throw ValidationException::withMessages([
-                'satuan' => 'Metode hitung JUMLAH wajib menggunakan satuan pcs.',
-            ]);
+        if ($metodeHitung === MetodeHitung::JUMLAH->value) {
+            if ($satuan === SatuanLayanan::KG->value) {
+                throw ValidationException::withMessages([
+                    'satuan' => 'Metode hitung JUMLAH tidak boleh menggunakan satuan kg.',
+                ]);
+            }
+
+            $exists = Satuan::where('kode_satuan', $satuan)
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $exists) {
+                throw ValidationException::withMessages([
+                    'satuan' => "Satuan [{$satuan}] tidak valid atau belum terdaftar di sistem.",
+                ]);
+            }
         }
     }
 

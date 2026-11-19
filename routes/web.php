@@ -10,6 +10,7 @@ use App\Http\Controllers\PelangganController;
 use App\Http\Controllers\PembayaranController;
 use App\Http\Controllers\PengantaranController;
 use App\Http\Controllers\ProduksiController;
+use App\Http\Controllers\SatuanController;
 use App\Http\Controllers\SerahTerimaController;
 use App\Http\Controllers\TransaksiAdjustmentController;
 use App\Http\Controllers\TransaksiController;
@@ -37,6 +38,9 @@ Route::middleware('auth')->group(function () {
 
         Route::resource('layanan', JenisLayananController::class)
             ->only(['index', 'store', 'update', 'destroy']);
+
+        Route::resource('satuan', SatuanController::class)
+            ->only(['store', 'update', 'destroy']);
 
         Route::post('/voucher/validate', [VoucherController::class, 'validateCode'])
             ->name('voucher.validate');

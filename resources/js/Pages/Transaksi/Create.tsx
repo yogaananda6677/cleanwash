@@ -504,7 +504,7 @@ export default function TransaksiCreate({
                                     className="block text-xs font-semibold text-[#0F172A]"
                                 >
                                     {isQuantityByPieces
-                                        ? 'Jumlah (pcs)'
+                                        ? `Jumlah (${selectedLayanan?.satuan ?? 'pcs'})`
                                         : 'Berat (kg)'}
                                 </label>
                                 <div className="relative mt-1.5">
@@ -539,7 +539,7 @@ export default function TransaksiCreate({
                                 </div>
                                 <p className="mt-1.5 text-[11px] text-[#5B697A]">
                                     {isQuantityByPieces
-                                        ? 'Wajib bilangan bulat minimal 1 pcs untuk layanan metode JUMLAH.'
+                                        ? `Wajib bilangan bulat minimal 1 ${selectedLayanan?.satuan ?? 'pcs'} untuk layanan metode JUMLAH.`
                                         : 'Dapat memasukkan berat desimal hingga 2 angka di belakang koma (mis. 2.50 kg).'}
                                 </p>
                                 {errorMap.berat_atau_jumlah && (

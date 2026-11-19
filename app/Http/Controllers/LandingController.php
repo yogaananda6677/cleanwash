@@ -140,6 +140,7 @@ class LandingController extends Controller
                 'nama' => $transaksi->layanan->nama_layanan,
                 'kecepatan' => $transaksi->layanan->tingkat_kecepatan->value,
                 'metode_hitung' => $transaksi->layanan->metode_hitung->value,
+                'satuan' => (string) ($transaksi->layanan->satuan instanceof \BackedEnum ? $transaksi->layanan->satuan->value : $transaksi->layanan->satuan),
             ],
             'berat_atau_jumlah' => (string) $transaksi->berat_atau_jumlah,
             'total_potong' => $transaksi->detailPakaian->sum('jumlah_potong'),

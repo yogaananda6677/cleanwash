@@ -7,6 +7,7 @@ use App\Enums\SatuanLayanan;
 use App\Enums\TahapProduksi;
 use App\Enums\TingkatKecepatan;
 use App\Http\Requests\Concerns\AuthorizesPetugasRequest;
+use App\Models\Satuan;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -40,7 +41,7 @@ abstract class BaseJenisLayananRequest extends FormRequest
             'nama_layanan' => ['required', 'string', 'max:100', $uniqueServiceRule],
             'tingkat_kecepatan' => ['required', 'string', Rule::in(TingkatKecepatan::values())],
             'metode_hitung' => ['required', 'string', Rule::in(MetodeHitung::values())],
-            'satuan' => ['required', 'string', Rule::in(SatuanLayanan::values())],
+            'satuan' => ['required', 'string', 'max:30'],
             'harga_satuan' => ['required', 'numeric', 'gt:0', 'max:999999999.99', 'decimal:0,2'],
             'perlu_setrika' => ['required', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
@@ -67,16 +68,30 @@ abstract class BaseJenisLayananRequest extends FormRequest
         $metode = $this->input('metode_hitung');
         $satuan = $this->input('satuan');
 
-        if (! in_array($metode, MetodeHitung::values(), true) || ! in_array($satuan, SatuanLayanan::values(), true)) {
+        if (! is_string($metode) || ! is_string($satuan)) {
             return;
         }
 
         if ($metode === MetodeHitung::BERAT->value && $satuan !== SatuanLayanan::KG->value) {
             $validator->errors()->add('satuan', 'Metode hitung BERAT wajib menggunakan satuan kg.');
+
+            return;
         }
 
-        if ($metode === MetodeHitung::JUMLAH->value && $satuan !== SatuanLayanan::PCS->value) {
-            $validator->errors()->add('satuan', 'Metode hitung JUMLAH wajib menggunakan satuan pcs.');
+        if ($metode === MetodeHitung::JUMLAH->value) {
+            if ($satuan === SatuanLayanan::KG->value) {
+                $validator->errors()->add('satuan', 'Metode hitung JUMLAH tidak boleh menggunakan satuan kg.');
+
+                return;
+            }
+
+            $exists = Satuan::where('kode_satuan', $satuan)
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $exists) {
+                $validator->errors()->add('satuan', "Satuan [{$satuan}] tidak valid atau belum terdaftar.");
+            }
         }
     }
 

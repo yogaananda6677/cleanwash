@@ -787,6 +787,86 @@
 - **Next Exact Action:**
   - Sampaikan hasil implementasi dan bukti visual kepada user.
 
+---
+
+### [#045] 2026-11-19 14:30 — Fullstack Developer (`P1-04`/`P1-06` Enhancement) — Master Satuan Dinamis
+- **Status:** `DONE`
+- **Ringkasan Kegiatan:**
+  - Melakukan implementasi penuh sistem **Master Satuan Dinamis** untuk mengatasi batasan satuan hardcoded `pcs` pada jenis layanan laundry (memenuhi permintaan user: *"tambahkan untuk settingan ini, menggunakan bukan pcs, jadi begini sebelum itu set dulu misal bisa satuan pasang dll, jadi sifatnya dinamis bisa berubah mending bikin yang bisa dikelola gitu"*):
+    - **Database Migration & Seeding**:
+      - Membuat migrasi `2026_11_19_000004_create_satuan_table.php` (`id_satuan`, `kode_satuan` unique, `nama_satuan`, `metode_hitung` (`JUMLAH`/`BERAT`), `keterangan`, `is_active`, `timestamps`).
+      - Menyertakan default units pada migrasi dan seeder: `kg` (BERAT), `pcs` (JUMLAH), `pasang` (JUMLAH), `lembar` (JUMLAH), `stel` (JUMLAH).
+    - **Backend Models, Services & Controllers**:
+      - Membuat model `app/Models/Satuan.php` dengan `$fillable`, `$guarded = ['*']`, boolean cast, dan relasi `hasMany(JenisLayanan::class)`.
+      - Membuat custom Eloquent Cast `app/Casts/SatuanLayananCast.php` yang mendukung BackedEnum `SatuanLayanan` (`kg`, `pcs`, `pasang`, `lembar`, `stel`) sekaligus string dinamis sembarang tanpa `ValueError`.
+      - Menambahkan relasi `masterSatuan()` di `app/Models/JenisLayanan.php`.
+      - Membuat `StoreSatuanRequest` dan `UpdateSatuanRequest` dengan validasi alphanumeric slug, uniqueness, and role `PETUGAS`.
+      - Membuat `SatuanService` (`listAll()`, `listActive()`, `create()`, `update()`, `delete()` dengan perlindungan unit sistem `kg`/`pcs` dan unit yang masih terpakai pada layanan).
+      - Menambahkan endpoint RESTful `SatuanController` (`POST /satuan`, `PUT /satuan/{id}`, `DELETE /satuan/{id}`) di bawah middleware `role:PETUGAS` di `routes/web.php`.
+      - Memperbarui `BaseJenisLayananRequest` dan `JenisLayananService` untuk memvalidasi metode `BERAT` wajib `kg` dan metode `JUMLAH` menerima sembarang satuan aktif yang terdaftar di tabel `satuan`.
+      - Memperbarui `JenisLayananController::index()` untuk mengoper `satuanOptions` ke Inertia props.
+    - **Frontend Components & UI Integration**:
+      - Memperbarui tipe TypeScript di `resources/js/types/index.ts` (`SatuanItem`, `SatuanLayanan = string`, `satuanOptions: SatuanItem[]`).
+      - Membuat komponen modal interaktif `resources/js/Components/KelolaSatuanModal.tsx`:
+        - Pratinjau seluruh satuan terdaftar dengan badge metode `JUMLAH` vs `BERAT` dan indikator jumlah layanan terpakai.
+        - Form inline tambah/edit satuan dengan slug auto-lowercase.
+        - Tombol aksi Pilih, Edit, dan Hapus (diproteksi untuk unit sistem & unit yang masih digunakan).
+      - Memperbarui `resources/js/Pages/Layanan/Index.tsx`:
+        - Menambahkan tombol header `Kelola Satuan` berdampingan dengan `+ Tambah Layanan`.
+        - Mengubah input satuan statis menjadi dropdown dinamis berisi seluruh satuan `JUMLAH` yang terdaftar saat `metode_hitung === 'JUMLAH'`, dilengkapi tombol pintas `+ Kelola Satuan`.
+        - Mempertahankan `satuan` asli saat membuka modal edit.
+      - Memperbarui `resources/js/Pages/Transaksi/Create.tsx`:
+        - Label dan helper text kuantitas otomatis menampilkan satuan aktif (misal: `Jumlah (pasang)`, `Wajib bilangan bulat minimal 1 pasang...`).
+      - Memperbarui `resources/js/Pages/Welcome.tsx` dan `LandingController.php` untuk menampilkan satuan dinamis pada hasil pelacakan nota.
+    - **Testing & Quality Assurance**:
+      - Membuat test suite fitur baru `tests/Feature/MasterSatuanTest.php` (8 test, 44 assertions, lulus 100%).
+      - Membuat Playwright E2E browser test `tests/e2e/master-satuan-dynamic.spec.ts` (1 test, lulus 100%).
+      - Menghasilkan 3 screenshot bukti visual baru:
+        - `40-kelola-satuan-modal.png`
+        - `41-cuci-sepatu-satuan-pasang.png`
+        - `42-transaksi-create-satuan-pasang.png`
+- **File Dibuat / Diubah:**
+  - `database/migrations/2026_11_19_000004_create_satuan_table.php` — tabel master satuan & default units
+  - `app/Models/Satuan.php` — model Eloquent master satuan
+  - `app/Casts/SatuanLayananCast.php` — custom cast polymorphic enum & dynamic unit
+  - `app/Models/JenisLayanan.php` — cast satuan ke SatuanLayananCast & relasi masterSatuan
+  - `app/Enums/SatuanLayanan.php` — tambahan case PASANG, LEMBAR, STEL
+  - `database/seeders/CleanWashSeeder.php` — seeding default satuan
+  - `app/Http/Requests/Master/StoreSatuanRequest.php` — validasi create satuan
+  - `app/Http/Requests/Master/UpdateSatuanRequest.php` — validasi update satuan
+  - `app/Http/Requests/Master/BaseJenisLayananRequest.php` — validasi dinamis satuan JUMLAH
+  - `app/Services/SatuanService.php` — domain service master satuan & proteksi hapus
+  - `app/Services/JenisLayananService.php` — validasi konsistensi metode & satuan
+  - `app/Http/Controllers/SatuanController.php` — endpoint CRUD satuan
+  - `app/Http/Controllers/JenisLayananController.php` — oper satuanOptions ke view
+  - `app/Http/Controllers/LandingController.php` — sertakan satuan pada tracking payload
+  - `routes/web.php` — registrasi route resource satuan
+  - `resources/js/types/index.ts` — tipe SatuanItem & perbaruan LayananIndexProps
+  - `resources/js/Components/KelolaSatuanModal.tsx` — komponen modal kelola satuan
+  - `resources/js/Pages/Layanan/Index.tsx` — integrasi modal kelola satuan & select satuan dinamis
+  - `resources/js/Pages/Transaksi/Create.tsx` — label & adorner dinamis sesuai satuan layanan
+  - `resources/js/Pages/Welcome.tsx` — tracking display satuan dinamis
+  - `tests/Feature/MasterSatuanTest.php` — feature test suite master satuan
+  - `tests/Feature/Phase3EndToEndTest.php` — sinkronisasi model count assertion (17 models)
+  - `tests/e2e/master-satuan-dynamic.spec.ts` — live browser Playwright E2E test
+  - `docs/qa/screenshots/40-kelola-satuan-modal.png` — screenshot bukti modal kelola satuan
+  - `docs/qa/screenshots/41-cuci-sepatu-satuan-pasang.png` — screenshot bukti Cuci Sepatu pasang
+  - `docs/qa/screenshots/42-transaksi-create-satuan-pasang.png` — screenshot bukti form transaksi satuan pasang
+  - `WRITE.md`
+- **Verifikasi / Bukti Uji:**
+  - `./vendor/bin/pint --test` -> `passed` (`exit code 0`)
+  - `npx tsc --noEmit` -> `0 errors` (`exit code 0`)
+  - `npm run build` -> `built in 4.10s` (`exit code 0`)
+  - `php artisan test` -> `127 passed (4379 assertions)` (`exit code 0`)
+  - `npx playwright test tests/e2e/master-satuan-dynamic.spec.ts` -> `1 passed (11.4s)` (`exit code 0`)
+- **Keputusan / Blocker / Catatan Napkin:**
+  - Satuan dasar sistem `kg` dan `pcs` diproteksi dari penghapusan untuk menjamin integritas transaksi historis.
+  - Penambahan `SatuanLayananCast` memungkinkan kompatibilitas 100% baik dengan pemanggil yang mengekspektasikan `BackedEnum` (`->value`) maupun string dinamis sembarang.
+  - Zero regression: seluruh 127 automated tests backend dan live browser E2E tests lulus 100%.
+- **Next Exact Action:**
+  - Perbarui walkthrough.md dan laporkan hasil kepada user beserta screenshot bukti visual.
+
+
 
 
 

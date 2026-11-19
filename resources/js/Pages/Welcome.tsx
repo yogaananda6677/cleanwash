@@ -74,6 +74,7 @@ interface TrackingResult {
         nama: string;
         kecepatan: string;
         metode_hitung: string;
+        satuan?: string;
     };
     berat_atau_jumlah: string;
     total_potong: number;
@@ -383,7 +384,7 @@ export default function Welcome({
                                                 </div>
                                                 <p className="mt-1 text-xs text-slate-600">
                                                     Layanan: <strong className="text-slate-800">{trackingResult.layanan.nama}</strong> &bull; Total:{' '}
-                                                    <strong className="text-slate-800">{trackingResult.berat_atau_jumlah} {trackingResult.layanan.metode_hitung === 'BERAT' ? 'kg' : 'pcs'}</strong> ({trackingResult.total_potong} potong)
+                                                    <strong className="text-slate-800">{trackingResult.berat_atau_jumlah} {trackingResult.layanan.satuan || (trackingResult.layanan.metode_hitung === 'BERAT' ? 'kg' : 'pcs')}</strong> ({trackingResult.total_potong} potong)
                                                 </p>
                                             </div>
 

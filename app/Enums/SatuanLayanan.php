@@ -10,4 +10,7 @@ enum SatuanLayanan: string
 
     case KG = 'kg';
     case PCS = 'pcs';
+    case PASANG = 'pasang';
+    case LEMBAR = 'lembar';
+    case STEL = 'stel';
 }

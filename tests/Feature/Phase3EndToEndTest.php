@@ -789,10 +789,10 @@ class Phase3EndToEndTest extends TestCase
 
     public function test_skenario_3_security_nfr_fillable_csrf_rbac_and_decimal_precision(): void
     {
-        // 1. Verify all 16 Eloquent models define non-empty $fillable and default guarded=['*']
+        // 1. Verify all 17 Eloquent models define non-empty $fillable and default guarded=['*']
         $modelFiles = glob(app_path('Models/*.php'));
         $this->assertNotFalse($modelFiles);
-        $this->assertCount(16, $modelFiles, 'Expected exactly 16 Eloquent models in app/Models/.');
+        $this->assertCount(17, $modelFiles, 'Expected exactly 17 Eloquent models in app/Models/.');
 
         foreach ($modelFiles as $modelFile) {
             $className = 'App\\Models\\'.basename($modelFile, '.php');

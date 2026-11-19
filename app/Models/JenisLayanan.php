@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
+use App\Casts\SatuanLayananCast;
 use App\Enums\MetodeHitung;
-use App\Enums\SatuanLayanan;
 use App\Enums\TingkatKecepatan;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JenisLayanan extends Model
@@ -32,11 +33,16 @@ class JenisLayanan extends Model
         return [
             'tingkat_kecepatan' => TingkatKecepatan::class,
             'metode_hitung' => MetodeHitung::class,
-            'satuan' => SatuanLayanan::class,
+            'satuan' => SatuanLayananCast::class,
             'harga_satuan' => 'decimal:2',
             'perlu_setrika' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function masterSatuan(): BelongsTo
+    {
+        return $this->belongsTo(Satuan::class, 'satuan', 'kode_satuan');
     }
 
     public function tahapLayanan(): HasMany

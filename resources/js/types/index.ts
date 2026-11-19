@@ -108,7 +108,20 @@ export interface PelangganIndexProps extends SharedPageProps {
 
 export type TingkatKecepatan = 'REGULER' | 'EXPRESS';
 export type MetodeHitung = 'BERAT' | 'JUMLAH';
-export type SatuanLayanan = 'kg' | 'pcs';
+export type SatuanLayanan = string;
+
+export interface SatuanItem {
+    id_satuan: number;
+    kode_satuan: string;
+    nama_satuan: string;
+    metode_hitung: 'JUMLAH' | 'BERAT';
+    keterangan?: string | null;
+    is_active: boolean;
+    jenis_layanan_count?: number;
+    created_at?: string;
+    updated_at?: string;
+}
+
 export type TahapProduksiCode =
     | 'DITERIMA'
     | 'DICUCI'
@@ -138,6 +151,7 @@ export interface JenisLayananItem {
 
 export interface LayananIndexProps extends SharedPageProps {
     layanan: Paginated<JenisLayananItem>;
+    satuanOptions: SatuanItem[];
     filters: {
         search: string;
     };

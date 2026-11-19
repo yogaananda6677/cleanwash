@@ -5,11 +5,13 @@ import {
     MinusCircle,
     Pencil,
     Plus,
+    Tag,
     Trash2,
 } from 'lucide-react';
 import { Fragment, useId, useState, type FormEvent } from 'react';
 import EmptyState from '@/Components/EmptyState';
 import FilterToolbar from '@/Components/FilterToolbar';
+import KelolaSatuanModal from '@/Components/KelolaSatuanModal';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import {
@@ -43,11 +45,16 @@ function resolveSatuan(metode: MetodeHitung): SatuanLayanan {
     return metode === 'BERAT' ? 'kg' : 'pcs';
 }
 
-export default function LayananIndex({ layanan, filters }: LayananIndexProps) {
+export default function LayananIndex({
+    layanan,
+    filters,
+    satuanOptions = [],
+}: LayananIndexProps) {
     const tableCaptionId = useId();
     const formId = useId();
     const [search, setSearch] = useState(filters.search ?? '');
     const [formModalOpen, setFormModalOpen] = useState(false);
+    const [satuanModalOpen, setSatuanModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<JenisLayananItem | null>(
         null,
     );
@@ -123,7 +130,7 @@ export default function LayananIndex({ layanan, filters }: LayananIndexProps) {
             nama_layanan: item.nama_layanan,
             tingkat_kecepatan: item.tingkat_kecepatan,
             metode_hitung: item.metode_hitung,
-            satuan: resolveSatuan(item.metode_hitung),
+            satuan: item.satuan || resolveSatuan(item.metode_hitung),
             harga_satuan: item.harga_satuan,
             perlu_setrika: item.perlu_setrika,
             is_active: item.is_active,
@@ -144,11 +151,27 @@ export default function LayananIndex({ layanan, filters }: LayananIndexProps) {
     };
 
     const handleMetodeChange = (nextMetode: MetodeHitung) => {
-        setData((prev) => ({
-            ...prev,
-            metode_hitung: nextMetode,
-            satuan: resolveSatuan(nextMetode),
-        }));
+        setData((prev) => {
+            let nextSatuan: SatuanLayanan = 'kg';
+            if (nextMetode === 'JUMLAH') {
+                const jumlahOptions = satuanOptions.filter(
+                    (s) => s.metode_hitung === 'JUMLAH',
+                );
+                const defaultJumlah =
+                    jumlahOptions.find((s) => s.kode_satuan === 'pcs') ??
+                    jumlahOptions[0];
+                nextSatuan =
+                    prev.satuan !== 'kg' && prev.satuan
+                        ? prev.satuan
+                        : defaultJumlah?.kode_satuan ?? 'pcs';
+            }
+
+            return {
+                ...prev,
+                metode_hitung: nextMetode,
+                satuan: nextSatuan,
+            };
+        });
     };
 
     const handlePerluSetrikaChange = (checked: boolean) => {
@@ -230,16 +253,26 @@ export default function LayananIndex({ layanan, filters }: LayananIndexProps) {
             title="Master Jenis Layanan"
             subtitle="Atur tarif kg/pcs, tingkat kecepatan, serta urutan tahap produksi per layanan"
             headerActions={
-                <button
-                    type="button"
-                    onClick={openCreateModal}
-                    className="inline-flex min-h-[2.75rem] items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1D4ED8]"
-                >
-                    <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>
-                        <span className="sr-only">+ </span>Tambah Layanan
-                    </span>
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setSatuanModalOpen(true)}
+                        className="inline-flex min-h-[2.75rem] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC]"
+                    >
+                        <Tag className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+                        <span>Kelola Satuan</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={openCreateModal}
+                        className="inline-flex min-h-[2.75rem] items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1D4ED8]"
+                    >
+                        <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                            <span className="sr-only">+ </span>Tambah Layanan
+                        </span>
+                    </button>
+                </div>
             }
         >
             <Head title="Master Jenis Layanan" />
@@ -614,7 +647,7 @@ export default function LayananIndex({ layanan, filters }: LayananIndexProps) {
                                 className="mt-1.5 block min-h-[2.625rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
                             >
                                 <option value="BERAT">BERAT (kg)</option>
-                                <option value="JUMLAH">JUMLAH (pcs)</option>
+                                <option value="JUMLAH">JUMLAH (Unit / Pasang / Pcs dll)</option>
                             </select>
                             {errors.metode_hitung && (
                                 <p className="mt-1.5 text-xs font-medium text-rose-600">
@@ -624,19 +657,57 @@ export default function LayananIndex({ layanan, filters }: LayananIndexProps) {
                         </div>
 
                         <div>
-                            <label
-                                htmlFor="layanan-satuan"
-                                className="block text-xs font-semibold text-[#0F172A]"
-                            >
-                                Satuan (Otomatis)
-                            </label>
-                            <input
-                                id="layanan-satuan"
-                                type="text"
-                                readOnly
-                                value={data.satuan}
-                                className="mt-1.5 block min-h-[2.625rem] w-full cursor-not-allowed rounded-xl border border-[#D8E2E6] bg-[#EEF2F5] px-3.5 py-2 font-mono text-sm font-semibold text-[#475569]"
-                            />
+                            <div className="flex items-center justify-between">
+                                <label
+                                    htmlFor="layanan-satuan"
+                                    className="block text-xs font-semibold text-[#0F172A]"
+                                >
+                                    Satuan {data.metode_hitung === 'BERAT' ? '(Otomatis)' : ''}
+                                </label>
+                                {data.metode_hitung === 'JUMLAH' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSatuanModalOpen(true)}
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 hover:text-sky-800 transition"
+                                    >
+                                        <Plus className="h-3 w-3" /> Kelola Satuan
+                                    </button>
+                                )}
+                            </div>
+                            {data.metode_hitung === 'BERAT' ? (
+                                <input
+                                    id="layanan-satuan"
+                                    type="text"
+                                    readOnly
+                                    value={data.satuan}
+                                    className="mt-1.5 block min-h-[2.625rem] w-full cursor-not-allowed rounded-xl border border-[#D8E2E6] bg-[#EEF2F5] px-3.5 py-2 font-mono text-sm font-semibold text-[#475569]"
+                                />
+                            ) : (
+                                <select
+                                    id="layanan-satuan"
+                                    value={data.satuan}
+                                    onChange={(event) =>
+                                        setData('satuan', event.target.value)
+                                    }
+                                    className="mt-1.5 block min-h-[2.625rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                                >
+                                    {satuanOptions
+                                        .filter((s) => s.metode_hitung === 'JUMLAH')
+                                        .map((s) => (
+                                            <option key={s.id_satuan} value={s.kode_satuan}>
+                                                {s.nama_satuan} ({s.kode_satuan})
+                                            </option>
+                                        ))}
+                                    {data.satuan &&
+                                        !satuanOptions.some(
+                                            (s) => s.kode_satuan === data.satuan,
+                                        ) && (
+                                            <option value={data.satuan}>
+                                                {data.satuan}
+                                            </option>
+                                        )}
+                                </select>
+                            )}
                             {errors.satuan && (
                                 <p className="mt-1.5 text-xs font-medium text-rose-600">
                                     {errors.satuan}
@@ -863,6 +934,13 @@ export default function LayananIndex({ layanan, filters }: LayananIndexProps) {
                     </div>
                 )}
             </Modal>
+
+            <KelolaSatuanModal
+                open={satuanModalOpen}
+                onClose={() => setSatuanModalOpen(false)}
+                satuanList={satuanOptions}
+                onSelectSatuan={(kode) => setData('satuan', kode)}
+            />
         </AppLayout>
     );
 }

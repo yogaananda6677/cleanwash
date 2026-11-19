@@ -6,6 +6,7 @@ use App\Http\Requests\Master\StoreJenisLayananRequest;
 use App\Http\Requests\Master\UpdateJenisLayananRequest;
 use App\Models\JenisLayanan;
 use App\Services\JenisLayananService;
+use App\Services\SatuanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -14,7 +15,8 @@ use Inertia\Response;
 class JenisLayananController extends Controller
 {
     public function __construct(
-        private readonly JenisLayananService $jenisLayananService
+        private readonly JenisLayananService $jenisLayananService,
+        private readonly SatuanService $satuanService
     ) {}
 
     public function index(Request $request): Response
@@ -25,6 +27,7 @@ class JenisLayananController extends Controller
 
         return Inertia::render('Layanan/Index', [
             'layanan' => $this->jenisLayananService->paginate($search),
+            'satuanOptions' => $this->satuanService->listAll(),
             'filters' => [
                 'search' => $search,
             ],
