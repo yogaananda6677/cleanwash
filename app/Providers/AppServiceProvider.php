@@ -47,7 +47,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('produksi.viewAny', [ProduksiPolicy::class, 'viewAny']);
         Gate::define('produksi.timbangUlang', [ProduksiPolicy::class, 'timbangUlang']);
         Gate::define('produksi.ubahStatus', [ProduksiPolicy::class, 'ubahStatus']);
-        Gate::define('audit.viewAny', fn (User $user): bool => $user->is_active && $user->role === UserRole::PETUGAS);
+        Gate::define('audit.viewAny', fn (User $user): bool => $user->is_active && in_array($user->role, [UserRole::PETUGAS, UserRole::SUPERADMIN], true));
+        Gate::define('system.health', fn (User $user): bool => $user->is_active && $user->role === UserRole::SUPERADMIN);
         Gate::define('serahTerima.viewAny', fn (User $user): bool => $user->is_active && $user->role === UserRole::PETUGAS);
     }
 }

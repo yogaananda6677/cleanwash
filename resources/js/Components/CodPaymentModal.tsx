@@ -2,7 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { AlertCircle, Banknote, CheckCircle2, DollarSign, HandCoins, Info, X } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import Modal from '@/Components/Modal';
-import { formatRupiah } from '@/lib/format';
+import { formatRupiah, handleNumericKeyDown, sanitizeNumericInput } from '@/lib/format';
 import type { ItemPengantaranDetail } from '@/types';
 
 interface CodPaymentModalProps {
@@ -114,12 +114,22 @@ export default function CodPaymentModal({ isOpen, onClose, item }: CodPaymentMod
                             </span>
                             <input
                                 id={inputId}
-                                type="number"
-                                min={0}
-                                step={100}
+                                type="text"
+                                inputMode="decimal"
                                 value={form.data.nominal_tunai_diterima}
+                                onKeyDown={(e) =>
+                                    handleNumericKeyDown(e, {
+                                        allowDecimal: true,
+                                    })
+                                }
                                 onChange={(e) => {
-                                    form.setData('nominal_tunai_diterima', e.target.value);
+                                    form.setData(
+                                        'nominal_tunai_diterima',
+                                        sanitizeNumericInput(e.target.value, {
+                                            allowDecimal: true,
+                                            maxDecimals: 2,
+                                        }),
+                                    );
                                     setClientError(null);
                                 }}
                                 placeholder="Masukkan jumlah uang tunai yang diterima"

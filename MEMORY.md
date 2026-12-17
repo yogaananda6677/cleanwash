@@ -14,8 +14,8 @@ Dokumen ini adalah memori status arsitektur proyek **CleanWash** untuk manusia d
 | **SRS Reference** | [UTS.pdf](file:///home/yoga/Data/Kuliah/Sistem%20Informasi/Archive/Outputtts/UTS.pdf) & [2UTS_CleanWash_Revisi_Parafrase_Format_Gambar_Jernih.docx](file:///home/yoga/Data/Kuliah/Sistem%20Informasi/Archive/2UTS_CleanWash_Revisi_Parafrase_Format_Gambar_Jernih.docx) |
 | **Current Phase** | Phase 3 — Pengantaran Multi-Pelanggan, Pelunasan Akhir, Serah Terima & Hardening |
 | **Current Status** | `FINAL RELEASE READY & BRAND OVERHAULED` (Phase 1–3 + AgentsV2 + Logo & Palette Overhaul `DONE`) |
-| **Last Updated** | 2026-11-19 |
-| **Updated By** | Primary Agent (`Bespoke Vector Logo & Atelier French Navy Palette Overhaul`) |
+| **Last Updated** | 2026-12-02 |
+| **Updated By** | Primary Agent (`Outlet Map, Delivery Ongkir, Staff WA Invite, Numeric Float Validation & Laporan Keuangan`) |
 
 ---
 

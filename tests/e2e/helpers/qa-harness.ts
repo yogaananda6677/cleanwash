@@ -192,7 +192,8 @@ export async function captureScreenshot(
 ): Promise<string> {
     ensureScreenshotsDirClean();
     await waitForPageReady(page);
-    const fullPath = path.join(SCREENSHOTS_DIR, fileName);
+    const targetFile = fileName.endsWith('.png') ? fileName : `${fileName}.png`;
+    const fullPath = path.join(SCREENSHOTS_DIR, targetFile);
     await page.screenshot({
         path: fullPath,
         fullPage: options.fullPage ?? true,

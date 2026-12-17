@@ -10,4 +10,6 @@ enum MetodeBayar: string
 
     case TUNAI_LOKET = 'TUNAI_LOKET';
     case TUNAI_COD = 'TUNAI_COD';
+    case QRIS = 'QRIS';
+    case TRANSFER_BANK = 'TRANSFER_BANK';
 }

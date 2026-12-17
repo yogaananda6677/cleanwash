@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\JenisBayar;
+use App\Enums\MetodeBayar;
 use App\Enums\StatusPembayaran;
 use App\Enums\StatusTransaksi;
 use App\Enums\UserRole;
@@ -63,7 +64,8 @@ class PembayaranService
         Petugas $petugas,
         string $nominalDp,
         string $totalHarga,
-        ?CarbonInterface $tanggalBayar = null
+        ?CarbonInterface $tanggalBayar = null,
+        MetodeBayar $metodeBayar = MetodeBayar::TUNAI_LOKET
     ): ?Pembayaran {
         $status = $this->resolveStatusPembayaranAwal($nominalDp, $totalHarga);
         $dp = $this->normalizeMoney($nominalDp, 'nominal_dp');
@@ -85,6 +87,7 @@ class PembayaranService
             'id_petugas' => $petugas->id_petugas,
             'tanggal_bayar' => $paidAt,
             'jenis_bayar' => $jenisBayar,
+            'metode_bayar' => $metodeBayar,
             'nominal_bayar' => $dp,
         ]);
     }
@@ -163,11 +166,17 @@ class PembayaranService
                 ? $lockedTransaksi->status_pembayaran
                 : StatusPembayaran::from((string) $lockedTransaksi->status_pembayaran);
 
+            $rawMetode = strtoupper(trim((string) ($data['metode_bayar'] ?? MetodeBayar::TUNAI_LOKET->value)));
+            $metodeBayar = in_array($rawMetode, [MetodeBayar::TUNAI_LOKET->value, MetodeBayar::QRIS->value, MetodeBayar::TRANSFER_BANK->value], true)
+                ? MetodeBayar::from($rawMetode)
+                : MetodeBayar::TUNAI_LOKET;
+
             $pembayaran = Pembayaran::create([
                 'nomor_nota' => $lockedTransaksi->nomor_nota,
                 'id_petugas' => $petugas->id_petugas,
                 'tanggal_bayar' => $now,
                 'jenis_bayar' => JenisBayar::PELUNASAN,
+                'metode_bayar' => $metodeBayar,
                 'nominal_bayar' => $nominalBayar,
             ]);
 

@@ -6,7 +6,9 @@ import { JenisInsidenBadge } from '@/Components/StatusBadge';
 import {
     centsToDecimalString,
     formatRupiah,
+    handleNumericKeyDown,
     parseDecimalToCents,
+    sanitizeNumericInput,
 } from '@/lib/format';
 import type { DetailPakaianItem, JenisInsiden } from '@/types';
 
@@ -228,15 +230,24 @@ export default function KonfirmasiKompensasiModal({
                         <input
                             id={nilaiFieldId}
                             name="nilai_kompensasi"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
+                            type="text"
                             inputMode="decimal"
                             autoFocus
                             required
                             value={data.nilai_kompensasi}
+                            onKeyDown={(event) =>
+                                handleNumericKeyDown(event, {
+                                    allowDecimal: true,
+                                })
+                            }
                             onChange={(event) =>
-                                setData('nilai_kompensasi', event.target.value)
+                                setData(
+                                    'nilai_kompensasi',
+                                    sanitizeNumericInput(event.target.value, {
+                                        allowDecimal: true,
+                                        maxDecimals: 2,
+                                    }),
+                                )
                             }
                             aria-invalid={Boolean(errors.nilai_kompensasi)}
                             aria-describedby={

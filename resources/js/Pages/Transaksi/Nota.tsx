@@ -18,6 +18,7 @@ import {
     formatRupiah,
     formatTahapProduksi,
     formatTanggal,
+    getItemTerminology,
     parseDecimalToCents,
 } from '@/lib/format';
 import type { TransaksiNotaProps } from '@/types';
@@ -31,6 +32,8 @@ export default function TransaksiNota({
     const riwayatCaptionId = useId();
     const insidenCaptionId = useId();
     const pembayaranCaptionId = useId();
+
+    const terminology = getItemTerminology(transaksi.layanan);
 
     const totalPotong = transaksi.detail_pakaian.reduce(
         (acc, item) => acc + item.jumlah_potong,
@@ -59,6 +62,8 @@ export default function TransaksiNota({
     const voucherApplied =
         transaksi.voucher !== null ||
         parseDecimalToCents(transaksi.nilai_voucher_snapshot) > 0;
+    const hasBiayaOngkir =
+        parseDecimalToCents(transaksi.biaya_ongkir) > 0;
     const hasKompensasi =
         parseDecimalToCents(transaksi.total_kompensasi) > 0;
     const hasBiayaPembatalan =
@@ -262,6 +267,26 @@ export default function TransaksiNota({
                                 </div>
                                 <div className="flex items-center justify-between gap-3">
                                     <dt className="text-[#5B697A]">
+                                        Metode Pengambilan
+                                    </dt>
+                                    <dd className="text-right">
+                                        <span
+                                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                                                transaksi.metode_pengambilan ===
+                                                'DIANTAR'
+                                                    ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200'
+                                                    : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200'
+                                            }`}
+                                        >
+                                            {transaksi.metode_pengambilan ===
+                                            'DIANTAR'
+                                                ? 'Diantar Kurir (Delivery)'
+                                                : 'Ambil Sendiri di Outlet'}
+                                        </span>
+                                    </dd>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                    <dt className="text-[#5B697A]">
                                         Status Pembayaran
                                     </dt>
                                     <dd>
@@ -454,11 +479,11 @@ export default function TransaksiNota({
                     <section className="mt-5 overflow-hidden rounded-xl border border-[#D8E2E6]">
                         <div className="flex items-center justify-between border-b border-[#D8E2E6] bg-[#F8FAFC] px-4 py-2.5">
                             <h2 className="text-xs font-bold uppercase tracking-wider text-[#475569]">
-                                Rincian Item Pakaian (
+                                {terminology.sectionTitle} (
                                 {transaksi.detail_pakaian.length} baris)
                             </h2>
                             <span className="text-xs font-bold tabular-nums text-[#0F172A]">
-                                Total: {totalPotong} potong
+                                Total: {totalPotong} {terminology.unitLabel}
                             </span>
                         </div>
                         <div
@@ -472,7 +497,7 @@ export default function TransaksiNota({
                                     id={pakaianCaptionId}
                                     className="sr-only"
                                 >
-                                    Daftar rincian item pakaian nota{' '}
+                                    Daftar {terminology.sectionTitle.toLowerCase()} nota{' '}
                                     {transaksi.nomor_nota}
                                 </caption>
                                 <thead className="bg-white text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
@@ -484,16 +509,16 @@ export default function TransaksiNota({
                                             No.
                                         </th>
                                         <th scope="col" className="px-4 py-2">
-                                            Jenis Pakaian
+                                            {terminology.itemLabel}
                                         </th>
                                         <th
                                             scope="col"
                                             className="px-4 py-2 text-right"
                                         >
-                                            Jumlah Potong
+                                            Jumlah ({terminology.unitLabel})
                                         </th>
                                         <th scope="col" className="px-4 py-2">
-                                            Kondisi Pakaian
+                                            Kondisi Awal
                                         </th>
                                     </tr>
                                 </thead>
@@ -511,7 +536,7 @@ export default function TransaksiNota({
                                                     {detail.jenis_pakaian}
                                                 </th>
                                                 <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-[#0F172A]">
-                                                    {detail.jumlah_potong} pcs
+                                                    {detail.jumlah_potong} {terminology.unitLabel}
                                                 </td>
                                                 <td className="px-4 py-2.5 text-[#475569]">
                                                     {detail.kondisi_pakaian}
@@ -905,6 +930,20 @@ export default function TransaksiNota({
                                         )}
                                     </dd>
                                 </div>
+
+                                {(transaksi.metode_pengambilan === 'DIANTAR' ||
+                                    hasBiayaOngkir) && (
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#475569]">
+                                            Biaya Pengantaran (Ongkir)
+                                        </dt>
+                                        <dd className="font-mono font-semibold tabular-nums text-[#0F172A]">
+                                            {hasBiayaOngkir
+                                                ? `+${formatRupiah(transaksi.biaya_ongkir)}`
+                                                : `${formatRupiah('0.00')} (Gratis)`}
+                                        </dd>
+                                    </div>
+                                )}
 
                                 <div className="flex items-start justify-between gap-3">
                                     <dt className="text-[#475569]">

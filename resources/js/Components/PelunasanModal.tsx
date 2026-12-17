@@ -10,7 +10,9 @@ import {
 import {
     centsToDecimalString,
     formatRupiah,
+    handleNumericKeyDown,
     parseDecimalToCents,
+    sanitizeNumericInput,
 } from '@/lib/format';
 import type {
     PelangganItem,
@@ -74,6 +76,7 @@ export default function PelunasanModal({
     const { data, setData, post, processing, errors, clearErrors, transform } =
         useForm({
             nominal_bayar: '',
+            metode_bayar: 'TUNAI_LOKET' as 'TUNAI_LOKET' | 'QRIS' | 'TRANSFER_BANK',
         });
 
     useEffect(() => {
@@ -86,6 +89,7 @@ export default function PelunasanModal({
         setHasEdited(false);
         setData({
             nominal_bayar: target.sisa_tagihan,
+            metode_bayar: 'TUNAI_LOKET',
         });
     }, [target?.nomor_nota, target?.sisa_tagihan]);
 
@@ -148,6 +152,7 @@ export default function PelunasanModal({
 
         transform(() => ({
             nominal_bayar: normalizedNominal,
+            metode_bayar: data.metode_bayar,
             ...(redirectTo ? { redirect_to: redirectTo } : {}),
         }));
 
@@ -310,6 +315,33 @@ export default function PelunasanModal({
                             </button>
                         </div>
 
+                        <div className="mb-3">
+                            <label
+                                htmlFor="pelunasan-metode-bayar"
+                                className="block text-xs font-semibold text-[#0F172A]"
+                            >
+                                Metode Pembayaran
+                            </label>
+                            <select
+                                id="pelunasan-metode-bayar"
+                                value={data.metode_bayar}
+                                onChange={(e) =>
+                                    setData(
+                                        'metode_bayar',
+                                        e.target.value as
+                                            | 'TUNAI_LOKET'
+                                            | 'QRIS'
+                                            | 'TRANSFER_BANK',
+                                    )
+                                }
+                                className="mt-1.5 block min-h-[2.5rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                            >
+                                <option value="TUNAI_LOKET">Tunai di Loket</option>
+                                <option value="QRIS">QRIS (Non-Tunai)</option>
+                                <option value="TRANSFER_BANK">Transfer Bank (Non-Tunai)</option>
+                            </select>
+                        </div>
+
                         <p
                             id={nominalHintId}
                             className="mt-1 text-[11px] text-[#5B697A]"
@@ -322,19 +354,27 @@ export default function PelunasanModal({
                         <input
                             id={nominalInputId}
                             name="nominal_bayar"
-                            type="number"
+                            type="text"
                             required
                             autoFocus
-                            min="0.01"
-                            max={target.sisa_tagihan}
-                            step="0.01"
                             inputMode="decimal"
                             value={data.nominal_bayar}
+                            onKeyDown={(event) =>
+                                handleNumericKeyDown(event, {
+                                    allowDecimal: true,
+                                })
+                            }
                             onChange={(event) => {
                                 setHasEdited(true);
                                 setClientError(null);
                                 clearErrors('nominal_bayar');
-                                setData('nominal_bayar', event.target.value);
+                                setData(
+                                    'nominal_bayar',
+                                    sanitizeNumericInput(event.target.value, {
+                                        allowDecimal: true,
+                                        maxDecimals: 2,
+                                    }),
+                                );
                             }}
                             onBlur={handleNominalBlur}
                             aria-invalid={Boolean(activeError)}

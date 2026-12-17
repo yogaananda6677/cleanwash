@@ -153,6 +153,11 @@ class LandingController extends Controller
                 'kondisi_khusus' => $dp->kondisi_pakaian,
             ])->all(),
             'tanggal_penerimaan' => $transaksi->tanggal_penerimaan->toIso8601String(),
+            'estimasi_selesai' => ($transaksi->estimasi_selesai ?? $transaksi->tanggal_penerimaan->copy()->addHours(
+                $transaksi->layanan->tingkat_kecepatan->value === 'EXPRESS' ? 24 : 72
+            ))->toIso8601String(),
+            'metode_pengambilan' => $transaksi->metode_pengambilan ?? 'AMBIL_SENDIRI',
+            'biaya_ongkir' => (string) ($transaksi->biaya_ongkir ?? '0.00'),
             'tahap_terakhir' => $latestStage,
             'stages' => $stages,
             'siap_diambil' => $transaksi->status_transaksi === StatusTransaksi::SELESAI,

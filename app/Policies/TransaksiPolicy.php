@@ -25,6 +25,11 @@ class TransaksiPolicy
         return $this->isActivePetugas($user);
     }
 
+    public function update(User $user, Transaksi $transaksi): bool
+    {
+        return $this->isActivePetugas($user);
+    }
+
     public function ubahLayanan(User $user, Transaksi $transaksi): bool
     {
         return $this->isActivePetugas($user);

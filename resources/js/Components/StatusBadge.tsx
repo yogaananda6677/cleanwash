@@ -60,6 +60,7 @@ interface BadgeMeta {
 }
 
 const ROLE_META: Record<UserRole, BadgeMeta> = {
+    SUPERADMIN: { label: 'Superadmin', tone: 'rose' },
     PETUGAS: { label: 'Petugas / Kasir', tone: 'cobalt' },
     PEGAWAI: { label: 'Pegawai Produksi', tone: 'indigo' },
     PENGANTAR: { label: 'Kurir Pengantaran', tone: 'violet' },

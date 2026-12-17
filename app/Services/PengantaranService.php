@@ -141,6 +141,11 @@ class PengantaranService
                     'alasan_gagal' => null,
                     'waktu_update' => $now,
                 ]);
+
+                $transaksi = Transaksi::where('nomor_nota', $nota)->first();
+                if ($transaksi && $transaksi->metode_pengambilan !== 'DIANTAR') {
+                    $transaksi->update(['metode_pengambilan' => 'DIANTAR']);
+                }
             }
 
             AuditLog::create([
@@ -977,6 +982,8 @@ class PengantaranService
                 'transaksi.total_harga',
                 'transaksi.status_pembayaran',
                 'transaksi.berat_atau_jumlah',
+                'transaksi.metode_pengambilan',
+                'transaksi.biaya_ongkir',
                 'pelanggan.id_pelanggan as pelanggan_id',
                 'pelanggan.nama as pelanggan_nama',
                 'pelanggan.no_telepon as pelanggan_no_telepon',
@@ -1037,6 +1044,8 @@ class PengantaranService
                         'satuan' => (string) $transaksi->getAttribute('layanan_satuan'),
                     ],
                     'berat_atau_jumlah' => (string) $transaksi->berat_atau_jumlah,
+                    'metode_pengambilan' => (string) ($transaksi->getAttribute('metode_pengambilan') ?? 'AMBIL_SENDIRI'),
+                    'biaya_ongkir' => (string) ($transaksi->getAttribute('biaya_ongkir') ?? '0.00'),
                 ];
             })
             ->values()

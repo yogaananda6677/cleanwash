@@ -1,11 +1,14 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Activity,
     AlertCircle,
     AlertTriangle,
+    BarChart3,
     CheckCircle2,
     ClipboardCheck,
     LayoutDashboard,
     LogOut,
+    MapPin,
     Menu,
     PackageCheck,
     PlusCircle,
@@ -13,6 +16,7 @@ import {
     Sparkles,
     TicketPercent,
     Truck,
+    UserPlus,
     Users,
     WashingMachine,
     X,
@@ -63,6 +67,61 @@ function getNavGroups(role: UserRole | undefined): NavGroup[] {
         match: (url) => url.startsWith('/insiden'),
         icon: <AlertTriangle className={NAV_ICON_CLASS} aria-hidden="true" />,
     };
+
+    if (role === 'SUPERADMIN') {
+        return [
+            {
+                label: 'Tata Kelola & Sistem',
+                items: [
+                    dashboardItem,
+                    {
+                        label: 'Kesehatan Sistem',
+                        href: '/kesehatan-sistem',
+                        match: (url) => url.startsWith('/kesehatan-sistem'),
+                        icon: (
+                            <Activity
+                                className={NAV_ICON_CLASS}
+                                aria-hidden="true"
+                            />
+                        ),
+                    },
+                    {
+                        label: 'Audit Log (Privasi)',
+                        href: '/audit',
+                        match: (url) => url.startsWith('/audit'),
+                        icon: (
+                            <ClipboardCheck
+                                className={NAV_ICON_CLASS}
+                                aria-hidden="true"
+                            />
+                        ),
+                    },
+                    {
+                        label: 'Kelola Pengguna',
+                        href: '/staf',
+                        match: (url) => url.startsWith('/staf'),
+                        icon: (
+                            <UserPlus
+                                className={NAV_ICON_CLASS}
+                                aria-hidden="true"
+                            />
+                        ),
+                    },
+                    {
+                        label: 'Laporan Keuangan',
+                        href: '/laporan-keuangan',
+                        match: (url) => url.startsWith('/laporan-keuangan'),
+                        icon: (
+                            <BarChart3
+                                className={NAV_ICON_CLASS}
+                                aria-hidden="true"
+                            />
+                        ),
+                    },
+                ],
+            },
+        ];
+    }
 
     if (role === 'PETUGAS') {
         return [
@@ -161,11 +220,44 @@ function getNavGroups(role: UserRole | undefined): NavGroup[] {
                         ),
                     },
                     {
+                        label: 'Laporan Keuangan',
+                        href: '/laporan-keuangan',
+                        match: (url) => url.startsWith('/laporan-keuangan'),
+                        icon: (
+                            <BarChart3
+                                className={NAV_ICON_CLASS}
+                                aria-hidden="true"
+                            />
+                        ),
+                    },
+                    {
                         label: 'Audit & Piutang',
                         href: '/audit',
                         match: (url) => url.startsWith('/audit'),
                         icon: (
                             <ClipboardCheck
+                                className={NAV_ICON_CLASS}
+                                aria-hidden="true"
+                            />
+                        ),
+                    },
+                    {
+                        label: 'Kelola Staf',
+                        href: '/staf',
+                        match: (url) => url.startsWith('/staf'),
+                        icon: (
+                            <UserPlus
+                                className={NAV_ICON_CLASS}
+                                aria-hidden="true"
+                            />
+                        ),
+                    },
+                    {
+                        label: 'Pengaturan Outlet',
+                        href: '/pengaturan-outlet',
+                        match: (url) => url.startsWith('/pengaturan-outlet'),
+                        icon: (
+                            <MapPin
                                 className={NAV_ICON_CLASS}
                                 aria-hidden="true"
                             />
@@ -523,7 +615,7 @@ export default function AppLayout({
                                     {title}
                                 </h1>
                                 {subtitle && (
-                                    <p className="mt-0.5 hidden truncate text-xs text-[#5B697A] sm:block">
+                                    <p className="mt-0.5 hidden line-clamp-2 text-xs leading-relaxed text-[#5B697A] sm:block">
                                         {subtitle}
                                     </p>
                                 )}

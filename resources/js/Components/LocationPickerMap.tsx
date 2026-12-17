@@ -8,9 +8,11 @@ interface LocationPickerMapProps {
     alamatText?: string;
     onChange: (coords: { latitude: number | null; longitude: number | null }) => void;
     className?: string;
+    title?: string;
+    helperText?: string;
 }
 
-const OUTLET_DEFAULT: L.LatLngTuple = [-7.78287, 110.36708]; // CleanWash Yogyakarta Center
+const OUTLET_DEFAULT: L.LatLngTuple = [-7.79558, 110.36949]; // CleanWash Yogyakarta Center
 
 export default function LocationPickerMap({
     latitude,
@@ -18,6 +20,8 @@ export default function LocationPickerMap({
     alamatText = '',
     onChange,
     className = '',
+    title = 'Titik Lokasi Peta Pelanggan',
+    helperText = 'Klik pada peta atau cari alamat untuk meletakkan pin lokasi pelanggan. Pin dapat digeser langsung untuk presisi.',
 }: LocationPickerMapProps) {
     const mapContainerRef = useRef<HTMLDivElement>(null);
     const mapInstanceRef = useRef<L.Map | null>(null);
@@ -196,7 +200,7 @@ export default function LocationPickerMap({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                     <MapPin className="h-4 w-4 text-rose-600" aria-hidden="true" />
-                    <span className="text-xs font-bold text-slate-900">Titik Lokasi Peta Pelanggan</span>
+                    <span className="text-xs font-bold text-slate-900">{title}</span>
                 </div>
 
                 {/* Coordinate Badge */}
@@ -265,7 +269,7 @@ export default function LocationPickerMap({
                 />
 
                 {/* Floating Quick Controls inside Map */}
-                <div className="absolute bottom-2 right-2 z-40 flex flex-col gap-1.5">
+                <div className="absolute top-2 right-2 z-40 flex flex-col gap-1.5">
                     <button
                         type="button"
                         onClick={handleCenterOutlet}
@@ -290,7 +294,7 @@ export default function LocationPickerMap({
             </div>
 
             <p className="text-[11px] text-slate-500">
-                <span className="font-semibold text-slate-700">Petunjuk Petugas:</span> Klik pada peta atau cari alamat untuk meletakkan pin lokasi pelanggan. Pin dapat digeser langsung untuk presisi.
+                <span className="font-semibold text-slate-700">Petunjuk Petugas:</span> {helperText}
             </p>
         </div>
     );

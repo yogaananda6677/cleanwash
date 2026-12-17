@@ -6,6 +6,8 @@ import {
     centsToDecimalString,
     estimateCompensationPreview,
     formatRupiah,
+    handleNumericKeyDown,
+    sanitizeNumericInput,
 } from '@/lib/format';
 import type {
     EligibleInsidenTransaksiOption,
@@ -459,15 +461,24 @@ export default function LaporkanInsidenModal({
                             <input
                                 id={nilaiFieldId}
                                 name="nilai_kompensasi"
-                                type="number"
-                                min="0.01"
-                                step="0.01"
+                                type="text"
                                 inputMode="decimal"
                                 value={data.nilai_kompensasi}
+                                onKeyDown={(event) =>
+                                    handleNumericKeyDown(event, {
+                                        allowDecimal: true,
+                                    })
+                                }
                                 onChange={(event) =>
                                     setData(
                                         'nilai_kompensasi',
-                                        event.target.value,
+                                        sanitizeNumericInput(
+                                            event.target.value,
+                                            {
+                                                allowDecimal: true,
+                                                maxDecimals: 2,
+                                            },
+                                        ),
                                     )
                                 }
                                 placeholder={

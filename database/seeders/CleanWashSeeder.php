@@ -40,6 +40,13 @@ class CleanWashSeeder extends Seeder
 
         $staffAccounts = [
             [
+                'email' => 'superadmin@cleanwash.local',
+                'name' => 'Super Admin CleanWash',
+                'role' => UserRole::SUPERADMIN,
+                'profile_class' => null,
+                'profile_column' => null,
+            ],
+            [
                 'email' => 'petugas@cleanwash.local',
                 'name' => 'Rina Kasir',
                 'role' => UserRole::PETUGAS,
@@ -75,10 +82,12 @@ class CleanWashSeeder extends Seeder
             );
 
             $profileClass = $account['profile_class'];
-            $profileClass::updateOrCreate(
-                ['user_id' => $user->id],
-                [$account['profile_column'] => $account['name']]
-            );
+            if ($profileClass !== null && $account['profile_column'] !== null) {
+                $profileClass::updateOrCreate(
+                    ['user_id' => $user->id],
+                    [$account['profile_column'] => $account['name']]
+                );
+            }
         }
     }
 
@@ -129,6 +138,14 @@ class CleanWashSeeder extends Seeder
     {
         $services = [
             [
+                'nama_layanan' => 'Cuci Kering',
+                'tingkat_kecepatan' => TingkatKecepatan::REGULER,
+                'metode_hitung' => MetodeHitung::BERAT,
+                'satuan' => SatuanLayanan::KG->value,
+                'harga_satuan' => '6000.00',
+                'perlu_setrika' => false,
+            ],
+            [
                 'nama_layanan' => 'Cuci Setrika',
                 'tingkat_kecepatan' => TingkatKecepatan::REGULER,
                 'metode_hitung' => MetodeHitung::BERAT,
@@ -145,10 +162,18 @@ class CleanWashSeeder extends Seeder
                 'perlu_setrika' => true,
             ],
             [
+                'nama_layanan' => 'Cuci Bed Cover',
+                'tingkat_kecepatan' => TingkatKecepatan::REGULER,
+                'metode_hitung' => MetodeHitung::JUMLAH,
+                'satuan' => 'lembar',
+                'harga_satuan' => '30000.00',
+                'perlu_setrika' => false,
+            ],
+            [
                 'nama_layanan' => 'Cuci Sepatu',
                 'tingkat_kecepatan' => TingkatKecepatan::REGULER,
                 'metode_hitung' => MetodeHitung::JUMLAH,
-                'satuan' => SatuanLayanan::PCS->value,
+                'satuan' => SatuanLayanan::PASANG->value,
                 'harga_satuan' => '25000.00',
                 'perlu_setrika' => false,
             ],
@@ -156,8 +181,16 @@ class CleanWashSeeder extends Seeder
                 'nama_layanan' => 'Cuci Sepatu',
                 'tingkat_kecepatan' => TingkatKecepatan::EXPRESS,
                 'metode_hitung' => MetodeHitung::JUMLAH,
-                'satuan' => SatuanLayanan::PCS->value,
+                'satuan' => SatuanLayanan::PASANG->value,
                 'harga_satuan' => '40000.00',
+                'perlu_setrika' => false,
+            ],
+            [
+                'nama_layanan' => 'Cuci Karpet',
+                'tingkat_kecepatan' => TingkatKecepatan::REGULER,
+                'metode_hitung' => MetodeHitung::JUMLAH,
+                'satuan' => SatuanLayanan::PCS->value,
+                'harga_satuan' => '35000.00',
                 'perlu_setrika' => false,
             ],
         ];

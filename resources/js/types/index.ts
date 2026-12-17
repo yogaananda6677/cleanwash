@@ -1,4 +1,4 @@
-export type UserRole = 'PETUGAS' | 'PEGAWAI' | 'PENGANTAR';
+export type UserRole = 'SUPERADMIN' | 'PETUGAS' | 'PEGAWAI' | 'PENGANTAR';
 
 export interface AuthUser {
     id: number;
@@ -71,7 +71,21 @@ export interface DashboardPengantarSummary {
     item_gagal_perlu_tindak_lanjut: number;
 }
 
+export interface DashboardSuperadminSummary {
+    role: 'SUPERADMIN';
+    system_status: 'HEALTHY' | 'DEGRADED';
+    db_latency_ms: number;
+    total_users: number;
+    active_users: number;
+    inactive_users: number;
+    pending_invitations: number;
+    audit_last_24h: number;
+    failed_jobs: number;
+    storage_used_percent: number;
+}
+
 export type DashboardSummary =
+    | DashboardSuperadminSummary
     | DashboardPetugasSummary
     | DashboardPegawaiSummary
     | DashboardPengantarSummary;
@@ -211,6 +225,7 @@ export interface PembayaranItem {
     id_petugas: number;
     tanggal_bayar: string;
     jenis_bayar: JenisBayar;
+    metode_bayar?: MetodeBayar;
     nominal_bayar: string;
     petugas?: {
         id_petugas: number;
@@ -293,6 +308,70 @@ export interface AuditLogItem {
     } | null;
 }
 
+export type MetodePengambilan = 'AMBIL_SENDIRI' | 'DIANTAR';
+export type MetodePenerimaan = 'DATANG_LANGSUNG' | 'DIJEMPUT_KURIR';
+export type MetodeBayar = 'TUNAI_LOKET' | 'TUNAI_COD' | 'QRIS' | 'TRANSFER_BANK';
+
+export interface PengaturanOutlet {
+    id?: number;
+    nama_outlet: string;
+    alamat_lengkap: string;
+    no_telepon: string;
+    latitude: number;
+    longitude: number;
+    radius_bebas_ongkir_km: number | string;
+    tarif_ongkir_dasar: number | string;
+    tarif_ongkir_per_km: number | string;
+    is_ongkir_aktif: boolean;
+}
+
+export interface PengaturanOutletProps extends SharedPageProps {
+    outletSetting: PengaturanOutlet;
+}
+
+export interface StaffInvitationItem {
+    id: number;
+    nama: string;
+    email: string;
+    no_whatsapp: string;
+    role: UserRole;
+    token: string;
+    status: 'MENUNGGU_AKTIVASI' | 'SUDAH_AKTIF' | 'KEDALUWARSA' | 'DIBATALKAN';
+    expires_at: string;
+    whatsapp_url: string;
+    creator_nama: string;
+    created_at: string;
+}
+
+export interface StaffMemberItem {
+    id: number;
+    name: string;
+    email: string;
+    role: UserRole;
+    is_active: boolean;
+    can_manage?: boolean;
+    created_at: string;
+}
+
+export interface StaffIndexProps extends SharedPageProps {
+    activeStaff: StaffMemberItem[];
+    pendingInvitations: StaffInvitationItem[];
+    roleOptions: { value: UserRole; label: string }[];
+    canManageAllRoles?: boolean;
+}
+
+export interface StaffAktivasiProps extends SharedPageProps {
+    token: string;
+    invitation: {
+        nama: string;
+        email: string;
+        no_whatsapp: string;
+        role: UserRole;
+        role_label: string;
+        expires_at: string;
+    };
+}
+
 export interface TransaksiDetailPhase3Additions {
     bisa_pelunasan: boolean;
     bisa_serah_terima_loket: boolean;
@@ -304,8 +383,17 @@ export interface TransaksiDetailPhase3Additions {
 export interface TransaksiDetail extends TransaksiDetailPhase3Additions {
     nomor_nota: string;
     tanggal_penerimaan: string;
+    estimasi_selesai?: string | null;
+    is_terlambat?: boolean;
     berat_atau_jumlah: string;
     catatan_khusus: string | null;
+    metode_penerimaan?: MetodePenerimaan;
+    metode_pengambilan: MetodePengambilan;
+    biaya_ongkir: string;
+    dana_dikembalikan?: string;
+    waktu_pengembalian_dana?: string | null;
+    sisa_pengembalian_pelanggan?: string;
+    bisa_catat_pengembalian_dana?: boolean;
     harga_satuan_snapshot: string;
     nilai_voucher_snapshot: string;
     total_kompensasi: string;
@@ -324,6 +412,7 @@ export interface TransaksiDetail extends TransaksiDetailPhase3Additions {
     tahap_produksi_berikutnya: TahapProduksiCode | null;
     bisa_timbang_ulang: boolean;
     bisa_ubah_layanan: boolean;
+    bisa_ubah_metode_pengambilan?: boolean;
     bisa_batalkan: boolean;
     perlu_biaya_pembatalan: boolean;
     estimasi_biaya_pembatalan: string;
@@ -355,6 +444,7 @@ export type PelangganOption = Pick<
 export interface TransaksiCreateProps extends SharedPageProps {
     pelangganOptions: PelangganOption[];
     layananOptions: JenisLayananItem[];
+    outletSetting: PengaturanOutlet;
 }
 
 export interface TransaksiIndexProps extends SharedPageProps {
@@ -363,6 +453,7 @@ export interface TransaksiIndexProps extends SharedPageProps {
         search: string;
         status_pembayaran?: StatusPembayaran | '';
         status_transaksi: StatusTransaksi | '';
+        metode_pengambilan?: MetodePengambilan | '';
     };
 }
 
@@ -504,6 +595,8 @@ export interface EligiblePengantaranTransaksiOption {
         'id_layanan' | 'nama_layanan' | 'tingkat_kecepatan' | 'satuan'
     >;
     berat_atau_jumlah: string;
+    metode_pengambilan?: MetodePengambilan;
+    biaya_ongkir?: string;
 }
 
 export interface PengantaranIndexProps extends SharedPageProps {
@@ -575,5 +668,137 @@ export interface AuditIndexProps extends SharedPageProps {
         total_nota_piutang: number;
         total_nominal_piutang: string;
         items: PiutangTransaksiItem[];
+    };
+    privacyMode?: boolean;
+}
+
+export interface SystemHealthSnapshot {
+    status: 'HEALTHY' | 'DEGRADED';
+    checked_at: string;
+    database: {
+        connected: boolean;
+        latency_ms: number;
+        version: string;
+        connection: string;
+    };
+    runtime: {
+        php_version: string;
+        laravel_version: string;
+        app_env: string;
+        app_debug: boolean;
+        timezone: string;
+        cache_driver: string;
+        cache_ok: boolean;
+        queue_connection: string;
+    };
+    storage: {
+        writable: boolean;
+        free_space_mb: number;
+        total_space_mb: number;
+        used_percent: number;
+    };
+    table_counts: {
+        users: number;
+        transaksi: number;
+        audit_logs: number;
+        staff_invitations: number;
+        pending_jobs: number;
+        failed_jobs: number;
+    };
+    accounts: {
+        total: number;
+        active: number;
+        inactive: number;
+        pending_invitations: number;
+        expired_invitations: number;
+        by_role: Record<UserRole, { total: number; active: number }>;
+    };
+    audit_activity: {
+        last_24h_total: number;
+        last_7d_total: number;
+        top_actions_24h: { action: string; total: number }[];
+    };
+}
+
+export interface SystemHealthProps extends SharedPageProps {
+    health: SystemHealthSnapshot;
+}
+
+export interface LaporanKeuanganSummary {
+    jumlah_transaksi_total: number;
+    jumlah_transaksi_aktif: number;
+    jumlah_transaksi_dibatalkan: number;
+    jumlah_transaksi_diantar: number;
+    jumlah_nota_piutang: number;
+    pendapatan_layanan: string;
+    pendapatan_ongkir: string;
+    pendapatan_biaya_pembatalan: string;
+    total_potongan_voucher: string;
+    total_kompensasi_dipotong: string;
+    total_kelebihan_ganti_rugi: string;
+    total_tagihan_netto: string;
+    total_kas_masuk: string;
+    total_kas_dp: string;
+    total_kas_pelunasan: string;
+    total_kas_tunai_loket: string;
+    total_kas_qris: string;
+    total_kas_transfer_bank: string;
+    total_kas_non_tunai: string;
+    total_kas_cod_kurir: string;
+    total_piutang_berjalan: string;
+    total_piutang_paylater_diambil: string;
+    total_pengembalian_pelanggan: string;
+    total_refund_dicairkan: string;
+    total_refund_belum_dicairkan: string;
+    saldo_kas_bersih: string;
+    setoran_cod: {
+        tervalidasi: string;
+        menunggu_validasi: string;
+        belum_disetor: string;
+    };
+}
+
+export interface LaporanKeuanganLayananBreakdown {
+    id_layanan: number;
+    nama_layanan: string;
+    satuan: string;
+    jumlah_transaksi: number;
+    total_kuantitas: string;
+    total_subtotal: string;
+    total_netto: string;
+}
+
+export interface LaporanKeuanganItem {
+    nomor_nota: string;
+    tanggal_penerimaan: string | null;
+    pelanggan_nama: string;
+    boleh_bayar_akhir: boolean;
+    layanan_nama: string;
+    kuantitas: string;
+    satuan: string;
+    metode_pengambilan: MetodePengambilan;
+    subtotal_layanan: string;
+    biaya_ongkir: string;
+    nilai_voucher: string;
+    total_kompensasi: string;
+    biaya_pembatalan: string;
+    total_harga: string;
+    total_dibayar: string;
+    sisa_tagihan: string;
+    total_pengembalian: string;
+    status_pembayaran: StatusPembayaran;
+    status_transaksi: StatusTransaksi;
+}
+
+export interface LaporanKeuanganProps extends SharedPageProps {
+    report: {
+        filters: {
+            tanggal_dari: string;
+            tanggal_sampai: string;
+            status_pembayaran: StatusPembayaran | '';
+        };
+        summary: LaporanKeuanganSummary;
+        breakdown_layanan: LaporanKeuanganLayananBreakdown[];
+        items: LaporanKeuanganItem[];
     };
 }

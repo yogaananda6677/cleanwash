@@ -265,7 +265,7 @@ export default function Welcome({
                                     <div className="mt-10 grid grid-cols-2 gap-4 border-t border-slate-200/80 pt-8 sm:grid-cols-4">
                                         <div>
                                             <p className="text-2xl font-bold tracking-tight text-[#0B132B]">
-                                                {stats.total_transaksi > 0 ? `${stats.total_transaksi}+` : '500+'}
+                                                {stats.total_transaksi >= 10 ? `${stats.total_transaksi}+` : '500+'}
                                             </p>
                                             <p className="text-xs font-medium text-slate-500">Nota Terselesaikan</p>
                                         </div>
@@ -581,7 +581,7 @@ export default function Welcome({
                                         </span>
                                         <h3 className="text-base font-bold text-[#0B132B]">Penimbangan Ulang Transparan</h3>
                                         <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                                            Penimbangan dilakukan di loket dan diverifikasi ulang di area produksi (KK-01). Tagihan disesuaikan otomatis dengan bukti berat aktual yang jujur.
+                                            Penimbangan dilakukan di loket dan diverifikasi ulang di area produksi. Tagihan disesuaikan otomatis berdasarkan berat aktual yang jujur.
                                         </p>
                                     </div>
 
@@ -589,9 +589,9 @@ export default function Welcome({
                                         <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB] mb-4">
                                             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                                         </span>
-                                        <h3 className="text-base font-bold text-[#0B132B]">Snapshot Tarif Permanen</h3>
+                                        <h3 className="text-base font-bold text-[#0B132B]">Harga Terkunci Permanen</h3>
                                         <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                                            Tarif transaksi Anda dikunci permanen saat nota terbit (KK-09). Kenaikan harga master di masa depan tidak akan pernah memengaruhi nota yang telah berjalan.
+                                            Tarif transaksi Anda dikunci permanen sejak nota terbit. Perubahan harga layanan di masa depan tidak akan memengaruhi nota yang sedang berjalan.
                                         </p>
                                     </div>
 
@@ -601,7 +601,7 @@ export default function Welcome({
                                         </span>
                                         <h3 className="text-base font-bold text-[#0B132B]">Garansi Pakaian &amp; Kompensasi</h3>
                                         <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                                            Setiap potong pakaian terdata rinci. Bila terjadi kerusakan atau kehilangan, sistem secara resmi memotong tagihan atau memberikan kompensasi ganti rugi (KK-04/KK-05).
+                                            Setiap potong pakaian terdata rinci. Bila terjadi kerusakan atau kehilangan, sistem secara resmi memotong tagihan atau memberikan kompensasi ganti rugi.
                                         </p>
                                     </div>
 
@@ -611,7 +611,7 @@ export default function Welcome({
                                         </span>
                                         <h3 className="text-base font-bold text-[#0B132B]">Kurir Rute Multi-Pelanggan</h3>
                                         <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                                            Pengantaran terjadwal rapi dengan sistem isolasi rute (KK-07). Jika pelanggan berhalangan, pengantaran dijadwalkan ulang tanpa mengganggu pesanan pelanggan lain.
+                                            Pengantaran terjadwal rapi dengan isolasi rute per alamat. Jika Anda sedang berhalangan, pengantaran dapat dijadwalkan ulang dengan mudah.
                                         </p>
                                     </div>
                                 </div>
@@ -685,10 +685,10 @@ export default function Welcome({
 
                                         <div className="mt-6 pt-4 border-t border-slate-100">
                                             <a
-                                                href="#lacak"
+                                                href="#tentang"
                                                 className="block w-full text-center rounded-xl bg-slate-50 py-2.5 text-xs font-semibold text-slate-700 hover:bg-[#2563EB] hover:text-white transition"
                                             >
-                                                Pilih di Kasir Loket
+                                                Kunjungi Outlet / Pesan
                                             </a>
                                         </div>
                                     </div>
@@ -914,12 +914,12 @@ export default function Welcome({
                             </div>
 
                             <div>
-                                <p className="text-xs font-bold uppercase tracking-wider text-[#60A5FA] mb-3">Kepatuhan Sistem</p>
+                                <p className="text-xs font-bold uppercase tracking-wider text-[#60A5FA] mb-3">Jaminan Layanan</p>
                                 <ul className="space-y-2 text-xs text-[#94A3B8]">
-                                    <li>14 Use Cases (SRS Selesai)</li>
-                                    <li>9 Kondisi Khusus (KK-01 s.d KK-09)</li>
-                                    <li>MySQL 8.4 &bull; Laravel 12 &bull; Inertia React</li>
-                                    <li>Pest &bull; Playwright E2E Regression</li>
+                                    <li>Transparansi Berat &amp; Harga Terkunci</li>
+                                    <li>Pelacakan Proses Real-Time per Tahap</li>
+                                    <li>Layanan Antar-Jemput Terjadwal</li>
+                                    <li>Perlindungan &amp; Garansi Kompensasi Item</li>
                                 </ul>
                             </div>
 

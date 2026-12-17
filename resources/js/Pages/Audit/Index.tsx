@@ -88,6 +88,7 @@ export default function AuditIndex({
     filters,
     availableActions,
     piutangSummary,
+    privacyMode = false,
 }: AuditIndexProps) {
     const filterId = useId();
     const searchInputId = `${filterId}-search`;
@@ -146,23 +147,34 @@ export default function AuditIndex({
             title="Audit Trail & Ringkasan Piutang"
             subtitle="Rekap piutang pelanggan boleh_bayar_akhir (KK-06) serta jejak audit seluruh transaksi, produksi, insiden, dan pengantaran"
             headerActions={
-                <Link
-                    href="/serah-terima?mode=PIUTANG"
-                    className="inline-flex min-h-[2.5rem] items-center gap-1.5 rounded-xl border border-amber-400 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
-                >
-                    <Wallet
-                        className="h-4 w-4 shrink-0 text-[#B45309]"
-                        aria-hidden="true"
-                    />
-                    <span>Kelola Pelunasan Piutang</span>
-                    <ArrowRight
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                    />
-                </Link>
+                !privacyMode ? (
+                    <Link
+                        href="/serah-terima?mode=PIUTANG"
+                        className="inline-flex min-h-[2.5rem] items-center gap-1.5 rounded-xl border border-amber-400 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+                    >
+                        <Wallet
+                            className="h-4 w-4 shrink-0 text-[#B45309]"
+                            aria-hidden="true"
+                        />
+                        <span>Kelola Pelunasan Piutang</span>
+                        <ArrowRight
+                            className="h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                        />
+                    </Link>
+                ) : undefined
             }
         >
             <Head title="Audit Trail & Piutang" />
+
+            {privacyMode && (
+                <div className="mb-5 rounded-2xl border border-blue-200 bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E40AF]">
+                    <p className="font-bold">Mode Audit Privasi Superadmin Aktif</p>
+                    <p className="mt-0.5 leading-relaxed">
+                        Data pribadi pelanggan (nama, nomor telepon, alamat, email, dan kredensial) disamarkan secara otomatis agar Superadmin dapat memantau integritas log audit tanpa melanggar privasi pelanggan.
+                    </p>
+                </div>
+            )}
 
             {/* Piutang Summary Section */}
             <section className="overflow-hidden rounded-2xl border border-amber-200/90 bg-white shadow-xs transition hover:shadow-sm">
@@ -426,6 +438,7 @@ export default function AuditIndex({
                                 className={FILTER_SELECT_CLASS}
                             >
                                 <option value="">Semua Peran</option>
+                                <option value="SUPERADMIN">SUPERADMIN</option>
                                 <option value="PETUGAS">PETUGAS</option>
                                 <option value="PEGAWAI">PEGAWAI</option>
                                 <option value="PENGANTAR">PENGANTAR</option>

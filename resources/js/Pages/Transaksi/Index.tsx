@@ -18,6 +18,7 @@ import {
 import AppLayout from '@/Layouts/AppLayout';
 import { formatRupiah, formatTanggal, parseDecimalToCents } from '@/lib/format';
 import type {
+    MetodePengambilan,
     StatusPembayaran,
     StatusTransaksi,
     TransaksiIndexProps,
@@ -35,21 +36,27 @@ export default function TransaksiIndex({
     const [statusTransaksi, setStatusTransaksi] = useState<
         StatusTransaksi | ''
     >(filters.status_transaksi ?? '');
+    const [metodePengambilan, setMetodePengambilan] = useState<
+        MetodePengambilan | ''
+    >(filters.metode_pengambilan ?? '');
 
     useEffect(() => {
         setSearch(filters.search ?? '');
         setStatusPembayaran(filters.status_pembayaran ?? '');
         setStatusTransaksi(filters.status_transaksi ?? '');
+        setMetodePengambilan(filters.metode_pengambilan ?? '');
     }, [
         filters.search,
         filters.status_pembayaran,
         filters.status_transaksi,
+        filters.metode_pengambilan,
     ]);
 
     const applyFilters = (
         nextSearch: string,
         nextStatusPembayaran: StatusPembayaran | '',
         nextStatusTransaksi: StatusTransaksi | '',
+        nextMetodePengambilan: MetodePengambilan | '',
     ) => {
         router.get(
             '/transaksi',
@@ -57,6 +64,7 @@ export default function TransaksiIndex({
                 search: nextSearch.trim() || undefined,
                 status_pembayaran: nextStatusPembayaran || undefined,
                 status_transaksi: nextStatusTransaksi || undefined,
+                metode_pengambilan: nextMetodePengambilan || undefined,
             },
             { preserveState: true, replace: true },
         );
@@ -64,32 +72,41 @@ export default function TransaksiIndex({
 
     const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        applyFilters(search, statusPembayaran, statusTransaksi);
+        applyFilters(search, statusPembayaran, statusTransaksi, metodePengambilan);
     };
 
     const handleStatusPembayaranChange = (
         nextStatus: StatusPembayaran | '',
     ) => {
         setStatusPembayaran(nextStatus);
-        applyFilters(search, nextStatus, statusTransaksi);
+        applyFilters(search, nextStatus, statusTransaksi, metodePengambilan);
     };
 
     const handleStatusTransaksiChange = (nextStatus: StatusTransaksi | '') => {
         setStatusTransaksi(nextStatus);
-        applyFilters(search, statusPembayaran, nextStatus);
+        applyFilters(search, statusPembayaran, nextStatus, metodePengambilan);
+    };
+
+    const handleMetodePengambilanChange = (
+        nextMetode: MetodePengambilan | '',
+    ) => {
+        setMetodePengambilan(nextMetode);
+        applyFilters(search, statusPembayaran, statusTransaksi, nextMetode);
     };
 
     const handleResetFilters = () => {
         setSearch('');
         setStatusPembayaran('');
         setStatusTransaksi('');
+        setMetodePengambilan('');
         router.get('/transaksi', {}, { preserveState: true, replace: true });
     };
 
     const hasActiveFilters =
         filters.search !== '' ||
         (filters.status_pembayaran ?? '') !== '' ||
-        (filters.status_transaksi ?? '') !== '';
+        (filters.status_transaksi ?? '') !== '' ||
+        (filters.metode_pengambilan ?? '') !== '';
 
     return (
         <AppLayout
@@ -169,6 +186,28 @@ export default function TransaksiIndex({
                         <option value="DIBATALKAN">DIBATALKAN</option>
                     </select>
                 </div>
+                <div className="w-full lg:w-44">
+                    <label
+                        htmlFor="filter-metode-pengambilan"
+                        className={FILTER_LABEL_CLASS}
+                    >
+                        Pengambilan
+                    </label>
+                    <select
+                        id="filter-metode-pengambilan"
+                        value={metodePengambilan}
+                        onChange={(event) =>
+                            handleMetodePengambilanChange(
+                                event.target.value as MetodePengambilan | '',
+                            )
+                        }
+                        className={FILTER_SELECT_CLASS}
+                    >
+                        <option value="">Semua Metode</option>
+                        <option value="AMBIL_SENDIRI">Ambil di Loket</option>
+                        <option value="DIANTAR">Diantar Kurir</option>
+                    </select>
+                </div>
             </FilterToolbar>
 
             <section className="mt-5 overflow-hidden rounded-2xl border border-[#D8E2E6] bg-white shadow-[0_1px_2px_rgba(15,41,51,0.04)]">
@@ -206,7 +245,7 @@ export default function TransaksiIndex({
                             aria-labelledby={tableCaptionId}
                             className="overflow-x-auto"
                         >
-                            <table className="min-w-full divide-y divide-[#D8E2E6] text-left text-sm">
+                            <table className="min-w-full divide-y divide-[#D8E2E6] text-left text-xs">
                                 <caption
                                     id={tableCaptionId}
                                     className="sr-only"
@@ -216,33 +255,33 @@ export default function TransaksiIndex({
                                 </caption>
                                 <thead className="border-b border-[#D8E2E6] bg-[#F8FAFC] text-[0.6875rem] font-semibold uppercase tracking-wider text-[#475569]">
                                     <tr>
-                                        <th scope="col" className="px-5 py-3.5">
+                                        <th scope="col" className="px-3 py-3">
                                             Nomor Nota
                                         </th>
-                                        <th scope="col" className="px-5 py-3.5">
+                                        <th scope="col" className="px-3 py-3">
                                             Pelanggan
                                         </th>
-                                        <th scope="col" className="px-5 py-3.5">
+                                        <th scope="col" className="px-3 py-3">
                                             Layanan
                                         </th>
                                         <th
                                             scope="col"
-                                            className="px-5 py-3.5 text-right"
+                                            className="px-3 py-3 text-right"
                                         >
                                             Total Tagihan
                                         </th>
                                         <th
                                             scope="col"
-                                            className="px-5 py-3.5 text-right"
+                                            className="px-3 py-3 text-right"
                                         >
                                             Dibayar / Sisa
                                         </th>
-                                        <th scope="col" className="px-5 py-3.5">
+                                        <th scope="col" className="px-3 py-3">
                                             Status Pembayaran &amp; Produksi
                                         </th>
                                         <th
                                             scope="col"
-                                            className="px-5 py-3.5 text-right"
+                                            className="px-3 py-3 text-right"
                                         >
                                             Aksi
                                         </th>
@@ -284,7 +323,7 @@ export default function TransaksiIndex({
                                             >
                                                 <th
                                                     scope="row"
-                                                    className="whitespace-nowrap px-5 py-4 text-left font-normal"
+                                                    className="whitespace-nowrap px-3 py-3 text-left font-normal"
                                                 >
                                                     <Link
                                                         href={`/transaksi/${item.nomor_nota}`}
@@ -302,6 +341,10 @@ export default function TransaksiIndex({
                                                         className="mt-1"
                                                         items={[
                                                             item.status_transaksi,
+                                                            item.metode_pengambilan ===
+                                                            'DIANTAR'
+                                                                ? 'Diantar Kurir'
+                                                                : 'Ambil di Loket',
                                                             isDibatalkan &&
                                                                 (hasBiayaBatal
                                                                     ? 'Batal + Biaya'
@@ -310,7 +353,7 @@ export default function TransaksiIndex({
                                                     />
                                                 </th>
 
-                                                <td className="px-5 py-4">
+                                                <td className="px-3 py-3">
                                                     <p className="font-semibold text-[#0F172A]">
                                                         {item.pelanggan.nama}
                                                     </p>
@@ -346,7 +389,7 @@ export default function TransaksiIndex({
                                                     />
                                                 </td>
 
-                                                <td className="px-5 py-4">
+                                                <td className="px-3 py-3">
                                                     <p className="font-semibold text-[#0F172A]">
                                                         {
                                                             item.layanan
@@ -384,12 +427,22 @@ export default function TransaksiIndex({
                                                     />
                                                 </td>
 
-                                                <td className="whitespace-nowrap px-5 py-4 text-right tabular-nums">
+                                                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
                                                     <p className="font-mono font-bold text-[#0F172A]">
                                                         {formatRupiah(
                                                             item.total_harga,
                                                         )}
                                                     </p>
+                                                    {parseDecimalToCents(
+                                                        item.biaya_ongkir,
+                                                    ) > 0 && (
+                                                        <p className="mt-0.5 font-mono text-[11px] font-medium text-sky-700">
+                                                            Ongkir +
+                                                            {formatRupiah(
+                                                                item.biaya_ongkir,
+                                                            )}
+                                                        </p>
+                                                    )}
                                                     {hasVoucher && (
                                                         <p className="mt-0.5 font-mono text-[11px] font-medium text-[#065F46]">
                                                             Voucher -
@@ -416,7 +469,7 @@ export default function TransaksiIndex({
                                                     )}
                                                 </td>
 
-                                                <td className="whitespace-nowrap px-5 py-4 text-right font-mono text-xs tabular-nums">
+                                                <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs tabular-nums">
                                                     <p className="font-medium text-[#2563EB]">
                                                         Dibayar:{' '}
                                                         {formatRupiah(
@@ -439,7 +492,7 @@ export default function TransaksiIndex({
                                                     )}
                                                 </td>
 
-                                                <td className="whitespace-nowrap px-5 py-4">
+                                                <td className="whitespace-nowrap px-3 py-3">
                                                     <div className="flex flex-col items-start gap-1.5">
                                                         <PaymentStatusBadge
                                                             status={
@@ -491,7 +544,7 @@ export default function TransaksiIndex({
                                                         )}
                                                 </td>
 
-                                                <td className="whitespace-nowrap px-5 py-4 text-right">
+                                                <td className="whitespace-nowrap px-3 py-3 text-right">
                                                     <div className="inline-flex items-center gap-2">
                                                         <Link
                                                             href={`/transaksi/${item.nomor_nota}`}

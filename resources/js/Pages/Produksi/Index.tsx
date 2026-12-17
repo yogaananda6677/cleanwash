@@ -38,7 +38,9 @@ import {
     formatRupiah,
     formatTahapProduksi,
     formatTanggal,
+    handleNumericKeyDown,
     parseDecimalToCents,
+    sanitizeNumericInput,
     toEligibleInsidenOption,
 } from '@/lib/format';
 import type {
@@ -545,6 +547,21 @@ export default function ProduksiIndex({
                                                         Insiden Menunggu
                                                     </StatusBadge>
                                                 )}
+                                                {item.is_terlambat ? (
+                                                    <StatusBadge tone="rose">
+                                                        Terlambat SLA
+                                                    </StatusBadge>
+                                                ) : (
+                                                    item.estimasi_selesai && (
+                                                        <StatusBadge tone="emerald">
+                                                            Target:{' '}
+                                                            {formatTanggal(
+                                                                item.estimasi_selesai,
+                                                                { withTime: true },
+                                                            )}
+                                                        </StatusBadge>
+                                                    )
+                                                )}
                                             </div>
                                             <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[#5B697A]">
                                                 <Clock
@@ -873,11 +890,6 @@ export default function ProduksiIndex({
                                                                             </span>
                                                                         )}
                                                                         <span>
-                                                                            {
-                                                                                index +
-                                                                                1
-                                                                            }
-                                                                            .{' '}
                                                                             {formatTahapProduksi(
                                                                                 tahap.nama_tahap,
                                                                             )}
@@ -1066,18 +1078,26 @@ export default function ProduksiIndex({
                             <input
                                 id={beratInputId}
                                 name="berat_aktual"
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                max="99999.99"
+                                type="text"
                                 inputMode="decimal"
                                 autoFocus
                                 required
                                 value={timbangForm.data.berat_aktual}
+                                onKeyDown={(event) =>
+                                    handleNumericKeyDown(event, {
+                                        allowDecimal: true,
+                                    })
+                                }
                                 onChange={(event) =>
                                     timbangForm.setData(
                                         'berat_aktual',
-                                        event.target.value,
+                                        sanitizeNumericInput(
+                                            event.target.value,
+                                            {
+                                                allowDecimal: true,
+                                                maxDecimals: 2,
+                                            },
+                                        ),
                                     )
                                 }
                                 aria-invalid={Boolean(

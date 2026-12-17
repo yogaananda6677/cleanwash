@@ -46,6 +46,13 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function superadmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::SUPERADMIN,
+        ]);
+    }
+
     public function petugas(): static
     {
         return $this->state(fn (array $attributes) => [

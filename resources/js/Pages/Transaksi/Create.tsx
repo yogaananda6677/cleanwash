@@ -5,11 +5,13 @@ import {
     AlertTriangle,
     ArrowLeft,
     ArrowRight,
+    Building2,
     CheckCircle2,
     MapPin,
     Plus,
     ReceiptText,
     Trash2,
+    Truck,
 } from 'lucide-react';
 import { Fragment, useMemo, useState, type FormEvent } from 'react';
 import MetadataRow from '@/Components/MetadataRow';
@@ -25,6 +27,10 @@ import {
     formatRupiah,
     formatTahapProduksi,
     formatTanggal,
+    getItemTerminology,
+    handleNumericKeyDown,
+    hitungJarakKm,
+    sanitizeNumericInput,
 } from '@/lib/format';
 import type {
     TransaksiCreateProps,
@@ -41,6 +47,9 @@ interface TransaksiCreateForm {
     id_pelanggan: string;
     id_layanan: string;
     berat_atau_jumlah: string;
+    metode_penerimaan: 'DATANG_LANGSUNG' | 'DIJEMPUT_KURIR';
+    metode_pengambilan: 'AMBIL_SENDIRI' | 'DIANTAR';
+    metode_bayar: 'TUNAI_LOKET' | 'QRIS' | 'TRANSFER_BANK';
     nomor_voucher: string;
     nominal_dp: string;
     catatan_khusus: string;
@@ -76,6 +85,7 @@ function createEmptyDetailRow(): DetailPakaianFormRow {
 export default function TransaksiCreate({
     pelangganOptions,
     layananOptions,
+    outletSetting,
 }: TransaksiCreateProps) {
     const defaultLayanan = layananOptions[0] ?? null;
 
@@ -84,6 +94,9 @@ export default function TransaksiCreate({
             id_pelanggan: '',
             id_layanan: '',
             berat_atau_jumlah: '',
+            metode_penerimaan: 'DATANG_LANGSUNG',
+            metode_pengambilan: 'AMBIL_SENDIRI',
+            metode_bayar: 'TUNAI_LOKET',
             nomor_voucher: '',
             nominal_dp: '0',
             catatan_khusus: '',
@@ -110,6 +123,13 @@ export default function TransaksiCreate({
                 (item) => String(item.id_layanan) === data.id_layanan,
             ) ?? null,
         [layananOptions, data.id_layanan],
+    );
+
+    const isQuantityByPieces = selectedLayanan?.metode_hitung === 'JUMLAH';
+
+    const terminology = useMemo(
+        () => getItemTerminology(selectedLayanan),
+        [selectedLayanan],
     );
 
     const orderedLayananStages = useMemo(() => {
@@ -143,6 +163,77 @@ export default function TransaksiCreate({
         return voucherCheck.response.nilai ?? '0.00';
     }, [voucherCheck, data.nomor_voucher]);
 
+    const deliveryEstimate = useMemo(() => {
+        if (!outletSetting || !outletSetting.is_ongkir_aktif) {
+            return {
+                biaya: '0.00',
+                jarakKm: 0,
+                isFree: true,
+                keterangan: 'Layanan ongkos kirim sedang nonaktif (Gratis)',
+            };
+        }
+
+        if (
+            typeof selectedPelanggan?.latitude !== 'number' ||
+            typeof selectedPelanggan?.longitude !== 'number' ||
+            Number.isNaN(selectedPelanggan.latitude) ||
+            Number.isNaN(selectedPelanggan.longitude)
+        ) {
+            const base =
+                typeof outletSetting.tarif_ongkir_dasar === 'number'
+                    ? outletSetting.tarif_ongkir_dasar.toFixed(2)
+                    : String(outletSetting.tarif_ongkir_dasar || '5000.00');
+            return {
+                biaya: base,
+                jarakKm: 0,
+                isFree: false,
+                keterangan: 'Tarif dasar pengantaran (pelanggan belum memiliki titik koordinat GPS)',
+            };
+        }
+
+        const jarak = hitungJarakKm(
+            Number(outletSetting.latitude),
+            Number(outletSetting.longitude),
+            Number(selectedPelanggan.latitude),
+            Number(selectedPelanggan.longitude),
+        );
+
+        const radiusBebas = Number(outletSetting.radius_bebas_ongkir_km) || 0;
+        if (jarak <= radiusBebas) {
+            return {
+                biaya: '0.00',
+                jarakKm: jarak,
+                isFree: true,
+                keterangan: `Gratis Ongkir! Jarak ${jarak} km berada dalam radius bebas ${radiusBebas} km.`,
+            };
+        }
+
+        const extraKm = jarak - radiusBebas;
+        const dasar = Number(outletSetting.tarif_ongkir_dasar) || 0;
+        const perKm = Number(outletSetting.tarif_ongkir_per_km) || 0;
+        const total = dasar + extraKm * perKm;
+
+        return {
+            biaya: total.toFixed(2),
+            jarakKm: jarak,
+            isFree: false,
+            keterangan: `Jarak ${jarak} km (${extraKm.toFixed(1)} km melebihi radius bebas ${radiusBebas} km)`,
+        };
+    }, [outletSetting, selectedPelanggan]);
+
+    const liveOngkir = useMemo(() => {
+        if (data.metode_pengambilan !== 'DIANTAR') {
+            return {
+                biaya: '0.00',
+                jarakKm: 0,
+                isFree: true,
+                keterangan: 'Pelanggan mengambil cucian sendiri di loket outlet',
+            };
+        }
+
+        return deliveryEstimate;
+    }, [data.metode_pengambilan, deliveryEstimate]);
+
     const preview = useMemo(
         () =>
             calculatePreviewTotals({
@@ -150,12 +241,14 @@ export default function TransaksiCreate({
                 unitPrice: selectedLayanan?.harga_satuan ?? '0.00',
                 voucherDiscount: activeVoucherDiscount,
                 nominalDp: data.nominal_dp,
+                biayaOngkir: liveOngkir.biaya,
             }),
         [
             data.berat_atau_jumlah,
             selectedLayanan,
             activeVoucherDiscount,
             data.nominal_dp,
+            liveOngkir.biaya,
         ],
     );
 
@@ -163,6 +256,7 @@ export default function TransaksiCreate({
         const nextLayanan = layananOptions.find(
             (item) => String(item.id_layanan) === nextId,
         );
+        const nextTerm = getItemTerminology(nextLayanan);
 
         setData((prev) => {
             let nextQty = prev.berat_atau_jumlah;
@@ -177,10 +271,68 @@ export default function TransaksiCreate({
                         : '1';
             }
 
+            // Auto-prefill the first item row if empty or currently at default
+            const updatedDetails = prev.detail_pakaian.map((row, idx) => {
+                if (idx === 0) {
+                    const isBlankOrDefault =
+                        !row.jenis_pakaian ||
+                        row.jenis_pakaian === 'Pakaian' ||
+                        row.jenis_pakaian === 'Sepatu' ||
+                        row.jenis_pakaian === 'Sprei / Bedding' ||
+                        row.jenis_pakaian === 'Setelan';
+                    if (isBlankOrDefault && nextLayanan) {
+                        return {
+                            ...row,
+                            jenis_pakaian: nextTerm.defaultJenis,
+                            jumlah_potong:
+                                nextLayanan.metode_hitung === 'JUMLAH'
+                                    ? nextQty
+                                    : row.jumlah_potong || '1',
+                        };
+                    }
+                }
+                return row;
+            });
+
             return {
                 ...prev,
                 id_layanan: nextId,
                 berat_atau_jumlah: nextQty,
+                detail_pakaian: updatedDetails,
+            };
+        });
+    };
+
+    const handleQuantityChange = (rawVal: string) => {
+        const sanitized = sanitizeNumericInput(rawVal, {
+            allowDecimal: !isQuantityByPieces,
+            maxDecimals: 2,
+        });
+
+        setData((prev) => {
+            let updatedDetails = prev.detail_pakaian;
+            if (
+                isQuantityByPieces &&
+                prev.detail_pakaian.length === 1 &&
+                (prev.detail_pakaian[0].jenis_pakaian === terminology.defaultJenis ||
+                    !prev.detail_pakaian[0].jenis_pakaian)
+            ) {
+                const intVal = Number.parseInt(sanitized, 10);
+                if (Number.isFinite(intVal) && intVal >= 1) {
+                    updatedDetails = [
+                        {
+                            ...prev.detail_pakaian[0],
+                            jenis_pakaian: terminology.defaultJenis,
+                            jumlah_potong: String(intVal),
+                        },
+                    ];
+                }
+            }
+
+            return {
+                ...prev,
+                berat_atau_jumlah: sanitized,
+                detail_pakaian: updatedDetails,
             };
         });
     };
@@ -318,7 +470,6 @@ export default function TransaksiCreate({
         });
     };
 
-    const isQuantityByPieces = selectedLayanan?.metode_hitung === 'JUMLAH';
     const hasMissingMasterData =
         pelangganOptions.length === 0 || layananOptions.length === 0;
 
@@ -510,19 +661,22 @@ export default function TransaksiCreate({
                                 <div className="relative mt-1.5">
                                     <input
                                         id="transaksi-kuantitas"
-                                        type="number"
+                                        type="text"
                                         required
-                                        step={isQuantityByPieces ? '1' : '0.01'}
-                                        min={isQuantityByPieces ? '1' : '0.01'}
                                         inputMode={
                                             isQuantityByPieces
                                                 ? 'numeric'
                                                 : 'decimal'
                                         }
                                         value={data.berat_atau_jumlah}
+                                        onKeyDown={(event) =>
+                                            handleNumericKeyDown(event, {
+                                                allowDecimal:
+                                                    !isQuantityByPieces,
+                                            })
+                                        }
                                         onChange={(event) =>
-                                            setData(
-                                                'berat_atau_jumlah',
+                                            handleQuantityChange(
                                                 event.target.value,
                                             )
                                         }
@@ -602,6 +756,115 @@ export default function TransaksiCreate({
                                 </div>
                             )}
                         </div>
+
+                        {/* Pilihan Metode Penerimaan & Pengambilan */}
+                        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+                            <div>
+                                <label className="block text-xs font-bold text-[#0F172A] mb-2">
+                                    Asal Penerimaan Cucian (Antar-Jemput)
+                                </label>
+                                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                    <label
+                                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
+                                            data.metode_penerimaan === 'DATANG_LANGSUNG'
+                                                ? 'border-blue-600 bg-white text-slate-900 ring-2 ring-blue-500/20'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="metode_penerimaan"
+                                            value="DATANG_LANGSUNG"
+                                            checked={data.metode_penerimaan === 'DATANG_LANGSUNG'}
+                                            onChange={() => setData('metode_penerimaan', 'DATANG_LANGSUNG')}
+                                            className="text-blue-600 focus:ring-blue-500"
+                                        />
+                                        <span>Datang Langsung ke Outlet</span>
+                                    </label>
+                                    <label
+                                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
+                                            data.metode_penerimaan === 'DIJEMPUT_KURIR'
+                                                ? 'border-blue-600 bg-white text-slate-900 ring-2 ring-blue-500/20'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="metode_penerimaan"
+                                            value="DIJEMPUT_KURIR"
+                                            checked={data.metode_penerimaan === 'DIJEMPUT_KURIR'}
+                                            onChange={() => setData('metode_penerimaan', 'DIJEMPUT_KURIR')}
+                                            className="text-blue-600 focus:ring-blue-500"
+                                        />
+                                        <span>Dijemput Kurir (Pick-up)</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div>
+                            <label className="block text-xs font-bold text-[#0F172A] mb-2">
+                                Metode Pengambilan Cucian
+                            </label>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <label
+                                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
+                                        data.metode_pengambilan === 'AMBIL_SENDIRI'
+                                            ? 'border-blue-600 bg-white ring-2 ring-blue-500/20 shadow-xs'
+                                            : 'border-slate-200 bg-white hover:border-slate-300'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="metode_pengambilan"
+                                        value="AMBIL_SENDIRI"
+                                        checked={data.metode_pengambilan === 'AMBIL_SENDIRI'}
+                                        onChange={() => setData('metode_pengambilan', 'AMBIL_SENDIRI')}
+                                        className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                                    />
+                                    <div>
+                                        <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
+                                            <Building2 className="h-4 w-4 text-slate-500" />
+                                            <span>Ambil Sendiri di Outlet</span>
+                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">Default</span>
+                                        </div>
+                                        <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">
+                                            Pelanggan mengambil cucian langsung di loket kasir CleanWash (Bebas Biaya: Rp 0).
+                                        </p>
+                                    </div>
+                                </label>
+
+                                <label
+                                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
+                                        data.metode_pengambilan === 'DIANTAR'
+                                            ? 'border-blue-600 bg-white ring-2 ring-blue-500/20 shadow-xs'
+                                            : 'border-slate-200 bg-white hover:border-slate-300'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="metode_pengambilan"
+                                        value="DIANTAR"
+                                        checked={data.metode_pengambilan === 'DIANTAR'}
+                                        onChange={() => setData('metode_pengambilan', 'DIANTAR')}
+                                        className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                                    />
+                                    <div>
+                                        <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
+                                            <Truck className="h-4 w-4 text-blue-600" />
+                                            <span>Diantar Kurir ke Rumah</span>
+                                            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">Delivery</span>
+                                        </div>
+                                        <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">
+                                            {deliveryEstimate.keterangan}
+                                        </p>
+                                        <div className="mt-1.5 font-mono text-xs font-bold text-blue-700">
+                                            Estimasi Ongkir: {formatRupiah(deliveryEstimate.biaya)}
+                                        </div>
+                                    </div>
+                                </label>
+                                </div>
+                            </div>
+                        </div>
                     </section>
 
                     {/* Step 2: Rincian Item Pakaian */}
@@ -616,11 +879,10 @@ export default function TransaksiCreate({
                                 </span>
                                 <div>
                                     <h2 className="text-base font-bold tracking-tight text-[#0F172A]">
-                                        Rincian Item Pakaian (DetailPakaian)
+                                        {terminology.sectionTitle}
                                     </h2>
                                     <p className="mt-0.5 text-xs text-[#5B697A]">
-                                        Minimal 1 baris item untuk identifikasi
-                                        saat produksi maupun laporan insiden.
+                                        {terminology.sectionSubtitle}
                                     </p>
                                 </div>
                             </div>
@@ -695,7 +957,7 @@ export default function TransaksiCreate({
                                                     htmlFor={`detail-jenis-${index}`}
                                                     className="block text-[11px] font-semibold text-[#475569]"
                                                 >
-                                                    Jenis Pakaian / Barang
+                                                    {terminology.itemLabel}
                                                 </label>
                                                 <input
                                                     id={`detail-jenis-${index}`}
@@ -710,7 +972,9 @@ export default function TransaksiCreate({
                                                             event.target.value,
                                                         )
                                                     }
-                                                    placeholder="mis. Kemeja Putih / Sepatu Canvas"
+                                                    placeholder={
+                                                        terminology.itemPlaceholder
+                                                    }
                                                     className={
                                                         CONTROL_INPUT_CLASS
                                                     }
@@ -722,26 +986,38 @@ export default function TransaksiCreate({
                                                 )}
                                             </div>
 
-                                            <div className="sm:col-span-2">
+                                            <div className="sm:col-span-3">
                                                 <label
                                                     htmlFor={`detail-potong-${index}`}
                                                     className="block text-[11px] font-semibold text-[#475569]"
                                                 >
-                                                    Jml Potong
+                                                    {terminology.qtyLabel}
                                                 </label>
                                                 <input
                                                     id={`detail-potong-${index}`}
-                                                    type="number"
+                                                    type="text"
                                                     required
-                                                    min="1"
-                                                    max="10000"
-                                                    step="1"
+                                                    inputMode="numeric"
                                                     value={row.jumlah_potong}
+                                                    onKeyDown={(event) =>
+                                                        handleNumericKeyDown(
+                                                            event,
+                                                            {
+                                                                allowDecimal: false,
+                                                            },
+                                                        )
+                                                    }
                                                     onChange={(event) =>
                                                         handleUpdateDetailRow(
                                                             index,
                                                             'jumlah_potong',
-                                                            event.target.value,
+                                                            sanitizeNumericInput(
+                                                                event.target
+                                                                    .value,
+                                                                {
+                                                                    allowDecimal: false,
+                                                                },
+                                                            ),
                                                         )
                                                     }
                                                     className="mt-1.5 block min-h-[2.625rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3 py-2 font-mono text-sm tabular-nums text-[#0F172A] shadow-xs transition focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
@@ -753,7 +1029,7 @@ export default function TransaksiCreate({
                                                 )}
                                             </div>
 
-                                            <div className="sm:col-span-5">
+                                            <div className="sm:col-span-4">
                                                 <label
                                                     htmlFor={`detail-kondisi-${index}`}
                                                     className="block text-[11px] font-semibold text-[#475569]"
@@ -947,6 +1223,31 @@ export default function TransaksiCreate({
 
                             <div>
                                 <label
+                                    htmlFor="transaksi-metode-bayar"
+                                    className="block text-xs font-semibold text-[#0F172A]"
+                                >
+                                    Metode Pembayaran Awal
+                                </label>
+                                <select
+                                    id="transaksi-metode-bayar"
+                                    value={data.metode_bayar}
+                                    onChange={(e) =>
+                                        setData(
+                                            'metode_bayar',
+                                            e.target.value as
+                                                | 'TUNAI_LOKET'
+                                                | 'QRIS'
+                                                | 'TRANSFER_BANK',
+                                        )
+                                    }
+                                    className="mt-1.5 mb-3 block min-h-[2.5rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                                >
+                                    <option value="TUNAI_LOKET">Tunai di Loket</option>
+                                    <option value="QRIS">QRIS (Non-Tunai)</option>
+                                    <option value="TRANSFER_BANK">Transfer Bank (Non-Tunai)</option>
+                                </select>
+
+                                <label
                                     htmlFor="transaksi-dp"
                                     className="block text-xs font-semibold text-[#0F172A]"
                                 >
@@ -954,14 +1255,24 @@ export default function TransaksiCreate({
                                 </label>
                                 <input
                                     id="transaksi-dp"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                    type="text"
+                                    inputMode="decimal"
                                     value={data.nominal_dp}
+                                    onKeyDown={(event) =>
+                                        handleNumericKeyDown(event, {
+                                            allowDecimal: true,
+                                        })
+                                    }
                                     onChange={(event) =>
                                         setData(
                                             'nominal_dp',
-                                            event.target.value,
+                                            sanitizeNumericInput(
+                                                event.target.value,
+                                                {
+                                                    allowDecimal: true,
+                                                    maxDecimals: 2,
+                                                },
+                                            ),
                                         )
                                     }
                                     placeholder="0"
@@ -1096,6 +1407,16 @@ export default function TransaksiCreate({
                                         -{formatRupiah(preview.voucherDecimal)}
                                     </dd>
                                 </div>
+                                {data.metode_pengambilan === 'DIANTAR' && (
+                                    <div className="flex items-center justify-between gap-2">
+                                        <dt className="text-xs text-[#5B697A]">
+                                            Biaya Pengantaran (Ongkir)
+                                        </dt>
+                                        <dd className="font-mono font-semibold tabular-nums text-blue-600">
+                                            +{formatRupiah(liveOngkir.biaya)}
+                                        </dd>
+                                    </div>
+                                )}
                                 <div className="flex items-center justify-between gap-2 border-t border-[#D8E2E6] pt-3">
                                     <dt className="text-sm font-bold text-[#0F172A]">
                                         Estimasi Total

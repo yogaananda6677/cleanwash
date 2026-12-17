@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import type {
     EligibleInsidenTransaksiOption,
     JenisInsiden,
@@ -195,8 +196,10 @@ export interface PreviewTotalsResult {
     totalCents: number;
     dpCents: number;
     sisaCents: number;
+    ongkirCents?: number;
     subtotalDecimal: string;
     voucherDecimal: string;
+    ongkirDecimal?: string;
     totalDecimal: string;
     dpDecimal: string;
     sisaDecimal: string;
@@ -213,6 +216,7 @@ export function calculatePreviewTotals(params: {
     unitPrice: string | number;
     voucherDiscount?: string | number;
     nominalDp?: string | number;
+    biayaOngkir?: string | number;
 }): PreviewTotalsResult {
     const subtotalCents = calculateMultiplyQuantityCents(
         params.quantity,
@@ -220,7 +224,8 @@ export function calculatePreviewTotals(params: {
     );
 
     const voucherCents = Math.max(0, parseDecimalToCents(params.voucherDiscount ?? '0'));
-    const totalCents = Math.max(0, subtotalCents - voucherCents);
+    const ongkirCents = Math.max(0, parseDecimalToCents(params.biayaOngkir ?? '0'));
+    const totalCents = Math.max(0, subtotalCents + ongkirCents - voucherCents);
     const dpCents = Math.max(0, parseDecimalToCents(params.nominalDp ?? '0'));
     const isOverpaid = dpCents > totalCents;
     const sisaCents = Math.max(0, totalCents - dpCents);
@@ -238,14 +243,30 @@ export function calculatePreviewTotals(params: {
         totalCents,
         dpCents,
         sisaCents,
+        ongkirCents,
         subtotalDecimal: centsToDecimalString(subtotalCents),
         voucherDecimal: centsToDecimalString(voucherCents),
+        ongkirDecimal: centsToDecimalString(ongkirCents),
         totalDecimal: centsToDecimalString(totalCents),
         dpDecimal: centsToDecimalString(dpCents),
         sisaDecimal: centsToDecimalString(sisaCents),
         isOverpaid,
         previewStatus,
     };
+}
+
+export function hitungJarakKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * (Math.PI / 180);
+    const dLon = (lon2 - lon1) * (Math.PI / 180);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * (Math.PI / 180)) *
+            Math.cos(lat2 * (Math.PI / 180)) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 100) / 100;
 }
 
 const JENIS_INSIDEN_LABELS: Record<JenisInsiden, string> = {
@@ -328,15 +349,22 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
     TIMBANG_ULANG: 'Penimbangan Ulang (KK-01)',
     PRODUKSI_STATUS_UPDATED: 'Status Produksi Diperbarui',
     LAYANAN_CHANGED: 'Layanan Diubah (KK-02)',
+    METODE_PENGAMBILAN_CHANGED: 'Metode Pengambilan Diubah',
     TRANSAKSI_CANCELLED: 'Transaksi Dibatalkan (KK-08)',
     INSIDEN_REPORTED: 'Insiden Dilaporkan',
     KOMPENSASI_CONFIRMED: 'Kompensasi Dikonfirmasi',
     PELUNASAN_RECORDED: 'Pelunasan Dicatat',
+    REFUND_DISBURSED: 'Pengembalian Dana Dicairkan',
     SERAH_TERIMA: 'Serah Terima Pakaian',
     PENGANTARAN_CREATED: 'Jadwal Pengantaran Dibuat',
     PENGANTARAN_STARTED: 'Pengantaran Dimulai',
     ITEM_PENGANTARAN_UPDATED: 'Status Item Pengantaran',
     PENGANTARAN_RESCHEDULED: 'Pengantaran Dijadwalkan Ulang (KK-07)',
+    COD_PAYMENT_AND_HANDOVER: 'Pembayaran COD & Serah Terima Kurir',
+    CASH_SETTLEMENT_SUBMITTED: 'Setoran Kas COD Diajukan',
+    CASH_RECONCILIATION_VALIDATED: 'Setoran Kas COD Divalidasi Kasir',
+    STAFF_STATUS_TOGGLED: 'Status Aktif Staf Diubah',
+    STAFF_CREATED_DIRECTLY: 'Akun Staf Ditambahkan Langsung',
 };
 
 export function formatAuditAction(action: string): string {
@@ -401,5 +429,167 @@ export function toEligibleInsidenOption(
         subtotal_layanan: transaksi.subtotal_layanan,
         total_potong: totalPotong,
         detail_pakaian: transaksi.detail_pakaian,
+    };
+}
+
+/**
+ * Intercepts keyboard input to strictly block non-numeric characters before they reach the input.
+ * - In integer mode: allows only digits 0-9.
+ * - In decimal mode: allows digits 0-9 and at most one dot (.) or comma (,).
+ * - Always preserves editing & navigation keys (Backspace, Delete, Tab, Arrows, Ctrl/Cmd shortcuts).
+ */
+export function handleNumericKeyDown(
+    event: KeyboardEvent<HTMLInputElement>,
+    options?: { allowDecimal?: boolean },
+): void {
+    const { allowDecimal = false } = options ?? {};
+
+    // 1. Allow navigation & editing keys
+    if (
+        event.key === 'Backspace' ||
+        event.key === 'Delete' ||
+        event.key === 'Tab' ||
+        event.key === 'Escape' ||
+        event.key === 'Enter' ||
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowRight' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'Home' ||
+        event.key === 'End' ||
+        // Allow clipboard & undo/redo shortcuts: Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+Z
+        ((event.ctrlKey || event.metaKey) &&
+            ['a', 'c', 'v', 'x', 'z'].includes(event.key.toLowerCase()))
+    ) {
+        return;
+    }
+
+    // 2. Allow decimal point if enabled and not already in value
+    if (allowDecimal && (event.key === '.' || event.key === ',')) {
+        const inputVal = event.currentTarget.value;
+        if (!inputVal.includes('.') && !inputVal.includes(',')) {
+            return;
+        }
+    }
+
+    // 3. Allow digit keys 0-9
+    if (/^[0-9]$/.test(event.key)) {
+        return;
+    }
+
+    // 4. Block all other keys (letters like 'j', 'e', '+', '-', special characters, etc.)
+    event.preventDefault();
+}
+
+/**
+ * Sanitizes input string to keep only valid integer or decimal format (strips letters, symbols, extra dots).
+ */
+export function sanitizeNumericInput(
+    value: string,
+    options?: { allowDecimal?: boolean; maxDecimals?: number },
+): string {
+    const { allowDecimal = false, maxDecimals = 2 } = options ?? {};
+
+    if (!allowDecimal) {
+        return value.replace(/[^0-9]/g, '');
+    }
+
+    // Normalize comma to period
+    let normalized = value.replace(/,/g, '.');
+
+    // Remove any character that is not a digit or period
+    normalized = normalized.replace(/[^0-9.]/g, '');
+
+    // Allow only one decimal point
+    const parts = normalized.split('.');
+    if (parts.length > 2) {
+        normalized = parts[0] + '.' + parts.slice(1).join('');
+    }
+
+    // Truncate decimal places if maxDecimals specified
+    if (maxDecimals !== undefined && parts.length >= 2) {
+        normalized = parts[0] + '.' + parts[1].slice(0, maxDecimals);
+    }
+
+    return normalized;
+}
+
+export interface ItemTerminology {
+    sectionTitle: string;
+    sectionSubtitle: string;
+    itemLabel: string;
+    itemPlaceholder: string;
+    qtyLabel: string;
+    unitLabel: string;
+    defaultJenis: string;
+}
+
+/**
+ * Returns dynamic, context-aware terminology for items based on the selected laundry service.
+ * Adapts between Footwear (Sepatu / pasang), Bedding (Sprei / lembar), Suits (Stel), and General Apparel.
+ */
+export function getItemTerminology(
+    layanan?: {
+        nama_layanan?: string;
+        satuan?: string;
+    } | null,
+): ItemTerminology {
+    const nama = (layanan?.nama_layanan ?? '').toLowerCase();
+    const satuan = (layanan?.satuan ?? '').toLowerCase();
+
+    if (nama.includes('sepatu') || satuan === 'pasang') {
+        return {
+            sectionTitle: 'Rincian Sepatu / Alas Kaki yang Diterima',
+            sectionSubtitle:
+                'Catat rincian fisik sepatu (merk, model, warna) untuk identifikasi pencucian dan perlindungan klaim insiden.',
+            itemLabel: 'Merk / Jenis Sepatu',
+            itemPlaceholder: 'mis. Sepatu Sneakers Nike Putih / Pantofel Hitam',
+            qtyLabel: 'Jumlah (pasang)',
+            unitLabel: 'pasang',
+            defaultJenis: 'Sepatu',
+        };
+    }
+
+    if (
+        nama.includes('sprei') ||
+        nama.includes('selimut') ||
+        nama.includes('bed cover') ||
+        nama.includes('gorden') ||
+        satuan === 'lembar'
+    ) {
+        return {
+            sectionTitle: 'Rincian Barang / Bedding yang Diterima',
+            sectionSubtitle:
+                'Catat rincian fisik sprei, selimut, atau gorden untuk identifikasi saat proses laundry.',
+            itemLabel: 'Jenis Barang / Motif',
+            itemPlaceholder: 'mis. Sprei King Size Motif Floral / Bed Cover Tebal',
+            qtyLabel: 'Jumlah (lembar)',
+            unitLabel: 'lembar',
+            defaultJenis: 'Sprei / Bedding',
+        };
+    }
+
+    if (nama.includes('jas') || nama.includes('kebaya') || satuan === 'stel') {
+        return {
+            sectionTitle: 'Rincian Setelan yang Diterima',
+            sectionSubtitle:
+                'Catat rincian fisik setelan jas, seragam, atau kebaya lengkap.',
+            itemLabel: 'Jenis Setelan',
+            itemPlaceholder: 'mis. Jas Formal Hitam + Celana / Kebaya Setelan',
+            qtyLabel: 'Jumlah (stel)',
+            unitLabel: 'stel',
+            defaultJenis: 'Setelan',
+        };
+    }
+
+    return {
+        sectionTitle: 'Rincian Item Pakaian Cucian (DetailPakaian)',
+        sectionSubtitle:
+            'Minimal 1 baris item untuk identifikasi saat produksi maupun laporan insiden.',
+        itemLabel: 'Jenis Pakaian / Barang',
+        itemPlaceholder: 'mis. Kemeja Putih, Kaos Katun, Celana Jeans',
+        qtyLabel: 'Jumlah (potong)',
+        unitLabel: 'potong',
+        defaultJenis: 'Pakaian',
     };
 }

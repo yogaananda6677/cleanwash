@@ -97,8 +97,12 @@ class TransaksiAdjustmentService
                 DecimalMoney::toCents((string) $layananBaru->harga_satuan)
             );
             $subtotalBaru = DecimalMoney::multiplyQuantity($qtyBaru, $hargaSnapshotBaru);
+            $biayaOngkir = (string) ($transaksi->biaya_ongkir ?? '0.00');
             $tagihanDasarBaru = DecimalMoney::maxZero(
-                DecimalMoney::subtract($subtotalBaru, (string) $transaksi->nilai_voucher_snapshot)
+                DecimalMoney::subtract(
+                    DecimalMoney::add($subtotalBaru, $biayaOngkir),
+                    (string) $transaksi->nilai_voucher_snapshot
+                )
             );
             $totalHargaBaru = DecimalMoney::maxZero(
                 DecimalMoney::subtract($tagihanDasarBaru, (string) $transaksi->total_kompensasi)

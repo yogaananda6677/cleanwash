@@ -877,3 +877,78 @@
 
 
 
+
+### [#046] 2026-12-02 21:03 — Primary Agent — Pengaturan Outlet, Delivery Ongkir, Undangan Staf WA, Validasi Numerik Float/Anti-String & Laporan Keuangan Terintegrasi
+- **Status:** `DONE`
+- **Ringkasan Kegiatan:**
+  - Menyelesaikan integrasi metode pengambilan (`AMBIL_SENDIRI` vs `DIANTAR`) & ongkos kirim (`biaya_ongkir`) pada `Nota.tsx`, `Transaksi/Index.tsx`, `TransaksiPolicy` (`update`), dan `PengaturanOutletService` (`DecimalMoney::toDecimalString`).
+  - Memperbaiki validasi input numerik agar mendukung angka desimal (`float`, mis. `radius_bebas_ongkir_km`, `tarif_ongkir_*`, `test_jarak`, `berat_atau_jumlah`, `nominal_tunai_diterima`) dan memblokir karakter non-angka (`handleNumericKeyDown` + `sanitizeNumericInput`).
+  - Memperbaiki bug `TypeError: t.latitude.toFixed is not a function` pada `Pengaturan/Outlet.tsx` dengan konversi `Number(...)`, bug `Undefined variable $subtotalBaru` pada `TransaksiAdjustmentService.php`, serta sinkronisasi test `DomainSchemaRelationsTest` (`SatuanLayanan::PASANG`) dan `Phase3EndToEndTest` (exempt route `aktivasi/{token}`).
+  - Membangun modul **Laporan Keuangan Terintegrasi** (`LaporanKeuanganService`, `LaporanKeuanganController`, `LaporanKeuangan/Index.tsx`, ekspor CSV `/laporan-keuangan/export`, navigasi `AppLayout.tsx` & `Dashboard/Index.tsx`) yang mengagregasi omzet layanan, ongkir, voucher, kompensasi insiden, biaya pembatalan, arus kas masuk (loket vs COD kurir), status setoran kas COD, piutang berjalan (`KK-06`), dan performa per layanan.
+- **File Dibuat / Diubah:**
+  - `app/Services/PengaturanOutletService.php`, `app/Services/TransaksiAdjustmentService.php`, `app/Policies/TransaksiPolicy.php`
+  - `app/Services/LaporanKeuanganService.php`, `app/Http/Controllers/LaporanKeuanganController.php`, `routes/web.php`
+  - `resources/js/Pages/Pengaturan/Outlet.tsx`, `resources/js/Pages/Staf/Index.tsx`, `resources/js/Pages/Transaksi/Create.tsx`, `resources/js/Pages/Transaksi/Show.tsx`, `resources/js/Pages/Transaksi/Nota.tsx`, `resources/js/Pages/Transaksi/Index.tsx`, `resources/js/Components/CodPaymentModal.tsx`
+  - `resources/js/Pages/LaporanKeuangan/Index.tsx`, `resources/js/Layouts/AppLayout.tsx`, `resources/js/Pages/Dashboard/Index.tsx`, `resources/js/types/index.ts`
+  - `tests/Feature/PengaturanOutletAndDeliveryTest.php`, `tests/Feature/StaffInvitationAndActivationTest.php`, `tests/Feature/LaporanKeuanganTest.php`
+  - `tests/Unit/DomainSchemaRelationsTest.php`, `tests/Feature/Phase3EndToEndTest.php`
+  - `tests/e2e/outlet-delivery-and-staff-invite.spec.ts`
+  - `docs/qa/screenshots/45-pengaturan-lokasi-outlet-map.png` .. `49-laporan-keuangan.png`
+- **Verifikasi / Bukti Uji:**
+  - `./vendor/bin/pint --test` -> `passed` (`exit code 0`)
+  - `npx tsc --noEmit` -> `0 errors` (`exit code 0`)
+  - `npm run build` -> `built in 3.76s` (`exit code 0`)
+  - `php artisan test` -> `131 passed (4462 assertions)` (`exit code 0`)
+  - `npx playwright test tests/e2e/outlet-delivery-and-staff-invite.spec.ts` -> `4 passed (17.1s)` (`exit code 0`, 0 console/page/HTTP errors)
+- **Next Exact Action:**
+  - Siap digunakan atau ditinjau oleh user.
+
+### [#047] 2026-12-02 23:02 — Primary Agent — Audit Celah Dosen & Rekayasa + Implementasi Gelombang 1 & 2 + Live Browser E2E Verification
+- **Status:** `DONE`
+- **Ringkasan Kegiatan:**
+  - Mengaudit dokumen kebutuhan dosen (`docs/Tugas UTS Ganjil-3C-2.pdf` & `Archive/Outputtts/UTS.pdf`), codebase, dan menjalankan live browser exploratory audit (`http://127.0.0.1:8000`) lintas 4 peran.
+  - Menutup celah rekayasa & bug live browser:
+    - Migrasi `2026_12_02_000001_add_engineering_enhancements_to_transaksi_and_pembayaran.php`: menambahkan `metode_penerimaan` (`DATANG_LANGSUNG`/`DIJEMPUT_KURIR`), `estimasi_selesai` (SLA +24 jam Express / +72 jam Reguler), `dana_dikembalikan`, `waktu_pengembalian_dana`, serta ekspansi enum `pembayaran.metode_bayar` (`TUNAI_LOKET`, `TUNAI_COD`, `QRIS`, `TRANSFER_BANK`).
+    - Menambahkan endpoint `PATCH /staf/{id}/toggle-active` (dengan proteksi self-deactivate & audit `STAFF_STATUS_TOGGLED`) serta `POST /transaksi/{nota}/pengembalian-dana` (`REFUND_DISBURSED`).
+    - Memperbarui `LaporanKeuanganService` & `LaporanKeuangan/Index.tsx` untuk memisahkan kas `TUNAI_LOKET`, `QRIS`, `TRANSFER_BANK`, `TUNAI_COD`, `total_refund_dicairkan`, dan `saldo_kas_bersih`.
+    - Mendaftarkan 6 aksi audit baru ke `AuditLogService::AVAILABLE_ACTIONS` + label Bahasa Indonesia di `formatAuditAction()`.
+    - Melengkapi `CleanWashSeeder` dengan seluruh 6 jenis layanan dari soal dosen (`Cuci Kering`, `Cuci Setrika` Reguler/Express, `Cuci Bed Cover`, `Cuci Sepatu` Reguler/Express, `Cuci Karpet`) dan menyelaraskan default alamat + koordinat outlet Yogyakarta.
+    - Memperbaiki bug kontras (`dark:*` clash di `Staf/Index.tsx`, `Pengaturan/Outlet.tsx`, `Auth/Aktivasi.tsx`), copy kartu ongkir di `Transaksi/Create.tsx`, duplikasi nomor tahap di `Produksi/Index.tsx`, label/tombol peta di `LocationPickerMap.tsx`, filter `metode_pengambilan` di `Transaksi/Index.tsx`, dan pembersihan jargon internal di halaman publik `Welcome.tsx`.
+- **Verifikasi / Bukti Uji:**
+  - `./vendor/bin/pint --test` -> `passed` (`exit code 0`)
+  - `npx tsc --noEmit && npm run build` -> `0 errors`, `built in 3.78s` (`exit code 0`)
+  - `php artisan test` -> `134 passed` (`exit code 0`, termasuk `EngineeringEnhancementsTest` & `AuditAndDashboardPhase3Test`)
+  - Live Browser E2E re-verification (`http://127.0.0.1:8000` lintas `/`, `/staf`, `/pengaturan-outlet`, `/transaksi/create`, `/transaksi`, `/audit`, `/laporan-keuangan`) -> HTTP `200`, 0 console/JS errors, 0 failed network requests.
+- **Next Exact Action:**
+  - Sistem siap didemokan/dipresentasikan.
+
+### [#048] 2026-12-03 13:02 — Primary Agent — UI/UX Redesign & Penyatuan Design System Crisp Laundry-Tech Atelier
+- **Status:** `DONE`
+- **Ringkasan Kegiatan:**
+  - Memperbaiki gaya `<select>` global di `resources/css/app.css` (`appearance: none !important`, `select::picker-icon { display: none }`, SVG chevron kanan, `padding-right: 2.5rem`) agar panah dropdown tidak pernah wrap ke baris kedua.
+  - Memperbaiki header subtitle di `AppLayout.tsx` (`line-clamp-2 leading-relaxed`) dan ergonomi `FilterToolbar.tsx` (`xl:flex-row xl:flex-wrap` dengan `min-w-[260px]` untuk search bar).
+  - Menyatukan seluruh token *Crisp Laundry-Tech Atelier* (`#D8E2E6`, `#7C8C9D`, `#2563EB`) pada `Staf/Index.tsx` (termasuk migrasi modal undangan ke native `<Modal>`), `Pengaturan/Outlet.tsx`, serta merampingkan padding tabel `Transaksi/Index.tsx`.
+  - Mengupgrade `LaporanKeuangan/Index.tsx` dengan Kop Laporan Resmi mode cetak A4 (`hidden print:flex`) dan progress bar proporsi kanal kas masuk (`Tunai`, `QRIS`, `Transfer Bank`, `COD`).
+  - Memoles halaman publik `Welcome.tsx`: mengganti foto hero `public/images/cleanwash-hero-machines.jpg` dengan interior CleanWash bespoke baru (menghilangkan tulisan `AETHELRED`), menghapus seluruh sisa kode SRS `(KK-01)`–`(KK-09)` di kartu Keunggulan, dan memperbaiki counter hero (`500+`).
+- **Verifikasi / Bukti Uji:**
+  - `npx tsc --noEmit && npm run build` -> `0 errors`, `built in ~3.7s` (`exit code 0`)
+  - `./vendor/bin/pint --test` -> `passed` (`exit code 0`)
+  - Live browser visual verification (`http://127.0.0.1:8000` lintas `/`, `/transaksi`, `/staf`, `/pengaturan-outlet`, `/laporan-keuangan`) -> HTTP `200`, 0 console/JS/network errors.
+- **Next Exact Action:**
+  - Siap ditinjau & digunakan oleh user.
+
+### [#049] 2026-12-03 15:42 — Primary Agent — Peran Superadmin, Kesehatan Sistem, Audit Privasi PII & Hierarki Tambah/Undang Akun Staf
+- **Status:** `DONE`
+- **Ringkasan Kegiatan:**
+  - Menambahkan peran **`SUPERADMIN`** di `App\Enums\UserRole`, `UserFactory`, `CleanWashSeeder` (`superadmin@cleanwash.local` / `password`), `AppServiceProvider`, `routes/web.php`, `types/index.ts`, `StatusBadge.tsx`, `AppLayout.tsx`, dan `DashboardController`.
+  - Membangun modul **Kesehatan Sistem (`/kesehatan-sistem`)** (`SystemHealthService`, `SystemHealthController`, `Pages/Sistem/Kesehatan.tsx`) untuk memantau status & latensi MySQL, cache, ruang disk storage, runtime PHP/Laravel, failed jobs, distribusi akun per peran, dan volume aktivitas audit 24 jam/7 hari tanpa data pribadi pelanggan.
+  - Membangun **Mode Audit Privasi Superadmin** pada `AuditLogService` & `Audit/Index.tsx`: saat diakses oleh `SUPERADMIN`, seluruh PII pelanggan (nama, nomor telepon, alamat, email, token/password) pada payload log dan ringkasan piutang disamarkan otomatis (`S*** A****`, `0812*****801`, `[DISAMARKAN UNTUK PRIVASI]`), sementara `PETUGAS` tetap melihat detail operasional kasir.
+  - Memperbarui `StaffManagementController` & `Staf/Index.tsx` dengan fitur **Tambah Akun Langsung (`POST /staf/direct`)** di samping **Undang via WhatsApp (`POST /staf/invite`)** serta penegakan hierarki RBAC ketat:
+    - **`SUPERADMIN`**: dapat menambah langsung, mengundang via WA, dan menonaktifkan/mengaktifkan semua peran (`SUPERADMIN`, `PETUGAS`, `PEGAWAI`, `PENGANTAR`).
+    - **`PETUGAS`**: hanya dapat menambah langsung, mengundang via WA, dan mengelola status **`PEGAWAI` (Produksi)** & **`PENGANTAR` (Kurir)**; akses terhadap `SUPERADMIN`/`PETUGAS` ditolak (403/validasi).
+- **Verifikasi / Bukti Uji:**
+  - `./vendor/bin/pint --test` -> `passed` (`exit code 0`)
+  - `npx tsc --noEmit && npm run build` -> `0 errors`, `built in 3.75s` (`exit code 0`)
+  - `php artisan test` -> **137 passed (4617 assertions)** (`exit code 0`), termasuk `SuperadminAndStaffHierarchyTest`
+- **Next Exact Action:**
+  - Siap digunakan oleh user di `http://127.0.0.1:8000/login`.

@@ -19,7 +19,12 @@ import {
     StatusBadge,
 } from '@/Components/StatusBadge';
 import AppLayout from '@/Layouts/AppLayout';
-import { formatRupiah, formatTahapProduksi } from '@/lib/format';
+import {
+    formatRupiah,
+    formatTahapProduksi,
+    handleNumericKeyDown,
+    sanitizeNumericInput,
+} from '@/lib/format';
 import type {
     JenisLayananItem,
     LayananIndexProps,
@@ -724,13 +729,26 @@ export default function LayananIndex({
                             </label>
                             <input
                                 id="layanan-harga"
-                                type="number"
-                                step="0.01"
-                                min="0.01"
+                                type="text"
+                                inputMode="decimal"
                                 required
                                 value={data.harga_satuan}
+                                onKeyDown={(event) =>
+                                    handleNumericKeyDown(event, {
+                                        allowDecimal: true,
+                                    })
+                                }
                                 onChange={(event) =>
-                                    setData('harga_satuan', event.target.value)
+                                    setData(
+                                        'harga_satuan',
+                                        sanitizeNumericInput(
+                                            event.target.value,
+                                            {
+                                                allowDecimal: true,
+                                                maxDecimals: 2,
+                                            },
+                                        ),
+                                    )
                                 }
                                 placeholder="mis. 8000"
                                 className="mt-1.5 block min-h-[2.625rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3.5 py-2 font-mono text-sm tabular-nums text-[#0F172A] placeholder:text-[#5B697A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"

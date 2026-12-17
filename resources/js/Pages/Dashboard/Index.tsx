@@ -1,11 +1,14 @@
 import { Head, Link } from '@inertiajs/react';
 import {
+    Activity,
     AlertTriangle,
     ArrowRight,
+    BarChart3,
     CheckCircle2,
     ClipboardCheck,
     Clock,
     Cog,
+    Database,
     Info,
     PackageCheck,
     PlusCircle,
@@ -14,6 +17,7 @@ import {
     Sparkles,
     TicketPercent,
     Truck,
+    Users,
     Wallet,
     WashingMachine,
 } from 'lucide-react';
@@ -151,6 +155,92 @@ export default function DashboardIndex({ auth, summary }: DashboardIndexProps) {
                     )}
                 </div>
             </section>
+
+            {/* SUPERADMIN Role Hub */}
+            {summary.role === 'SUPERADMIN' && (
+                <div className="mt-5 space-y-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <StatTile
+                            label="Status Kesehatan Sistem"
+                            value={summary.system_status === 'HEALTHY' ? 'Sehat' : 'Perlu Cek'}
+                            hint={`Latensi DB ${summary.db_latency_ms} ms • Failed jobs: ${summary.failed_jobs}`}
+                            icon={<Activity className="h-5 w-5" aria-hidden="true" />}
+                            tone={summary.system_status === 'HEALTHY' ? 'emerald' : 'rose'}
+                            href="/kesehatan-sistem"
+                            hrefLabel="Buka Monitor"
+                        />
+                        <StatTile
+                            label="Akun Pengguna Aktif"
+                            value={`${summary.active_users} / ${summary.total_users}`}
+                            hint={`${summary.inactive_users} nonaktif • ${summary.pending_invitations} undangan pending`}
+                            icon={<Users className="h-5 w-5" aria-hidden="true" />}
+                            tone="brand"
+                            href="/staf"
+                            hrefLabel="Kelola Pengguna"
+                        />
+                        <StatTile
+                            label="Log Audit (24 Jam)"
+                            value={summary.audit_last_24h}
+                            hint="Pemantauan audit dengan penyamaran PII pelanggan"
+                            icon={<ClipboardCheck className="h-5 w-5" aria-hidden="true" />}
+                            tone="indigo"
+                            href="/audit"
+                            hrefLabel="Buka Audit Privasi"
+                        />
+                        <StatTile
+                            label="Penggunaan Storage"
+                            value={`${summary.storage_used_percent}%`}
+                            hint="Kapasitas disk server aplikasi"
+                            icon={<Database className="h-5 w-5" aria-hidden="true" />}
+                            tone={summary.storage_used_percent < 85 ? 'emerald' : 'amber'}
+                            href="/kesehatan-sistem"
+                            hrefLabel="Detail Infrastruktur"
+                        />
+                    </div>
+
+                    <section aria-labelledby="heading-superadmin-actions">
+                        <h2
+                            id="heading-superadmin-actions"
+                            className="text-xs font-bold uppercase tracking-wider text-[#475569]"
+                        >
+                            Tata Kelola &amp; Pemantauan Superadmin
+                        </h2>
+                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <CompactActionItem
+                                title="Kesehatan Sistem"
+                                description="Monitor konektivitas DB, storage, cache, & antrean job."
+                                href="/kesehatan-sistem"
+                                icon={<Activity className="h-4 w-4" aria-hidden="true" />}
+                                badgeText={summary.system_status}
+                                badgeTone={summary.system_status === 'HEALTHY' ? 'emerald' : 'rose'}
+                            />
+                            <CompactActionItem
+                                title="Kelola Pengguna & Staf"
+                                description="Tambah langsung atau undang Petugas, Pegawai, & Kurir."
+                                href="/staf"
+                                icon={<Users className="h-4 w-4" aria-hidden="true" />}
+                                badgeText={`${summary.total_users} Akun`}
+                                badgeTone="teal"
+                            />
+                            <CompactActionItem
+                                title="Audit Trail Privasi"
+                                description="Pantau log aktivitas lintas aktor tanpa ekspos PII pelanggan."
+                                href="/audit"
+                                icon={<ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
+                                badgeText="Mode Privasi"
+                                badgeTone="amber"
+                            />
+                            <CompactActionItem
+                                title="Laporan Keuangan"
+                                description="Tinjau agregat omzet, arus kas, non-tunai, & ekspor CSV."
+                                href="/laporan-keuangan"
+                                icon={<BarChart3 className="h-4 w-4" aria-hidden="true" />}
+                                badgeTone="emerald"
+                            />
+                        </div>
+                    </section>
+                </div>
+            )}
 
             {/* PETUGAS Role Hub */}
             {summary.role === 'PETUGAS' && (
@@ -437,6 +527,18 @@ export default function DashboardIndex({ auth, summary }: DashboardIndexProps) {
                                         : undefined
                                 }
                                 badgeTone="teal"
+                            />
+                            <CompactActionItem
+                                title="Laporan Keuangan"
+                                description="Rekap omzet, ongkir, kas masuk, COD kurir, & ekspor CSV."
+                                href="/laporan-keuangan"
+                                icon={
+                                    <BarChart3
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                }
+                                badgeTone="emerald"
                             />
                             <CompactActionItem
                                 title="Audit Trail & Piutang"

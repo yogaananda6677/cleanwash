@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Enums\JenisInsiden;
+use App\Enums\MetodeBayar;
 use App\Enums\MetodeHitung;
 use App\Enums\StatusItemPengantaran;
 use App\Enums\StatusPembayaran;
 use App\Enums\StatusTransaksi;
 use App\Enums\TahapProduksi;
+use App\Enums\TingkatKecepatan;
 use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\DetailPakaian;
@@ -36,7 +38,8 @@ class TransaksiService
 {
     public function __construct(
         private readonly VoucherService $voucherService,
-        private readonly PembayaranService $pembayaranService
+        private readonly PembayaranService $pembayaranService,
+        private readonly PengaturanOutletService $pengaturanOutletService
     ) {}
 
     /**
@@ -46,7 +49,8 @@ class TransaksiService
         string $search = '',
         string $statusPembayaran = '',
         string $statusTransaksi = '',
-        int $perPage = 10
+        int $perPage = 10,
+        string $metodePengambilan = ''
     ): LengthAwarePaginator {
         $trimmedSearch = trim($search);
         $normalizedStatus = strtoupper(trim($statusPembayaran));
@@ -56,6 +60,9 @@ class TransaksiService
         $validStatusTransaksi = in_array($normalizedStatusTransaksi, StatusTransaksi::values(), true)
             ? $normalizedStatusTransaksi
             : '';
+
+        $normalizedMetode = strtoupper(trim($metodePengambilan));
+        $validMetode = in_array($normalizedMetode, ['AMBIL_SENDIRI', 'DIANTAR'], true) ? $normalizedMetode : '';
 
         $paginator = Transaksi::query()
             ->with($this->detailRelations())
@@ -75,6 +82,9 @@ class TransaksiService
             })
             ->when($validStatusTransaksi !== '', function ($query) use ($validStatusTransaksi): void {
                 $query->where('status_transaksi', $validStatusTransaksi);
+            })
+            ->when($validMetode !== '', function ($query) use ($validMetode): void {
+                $query->where('metode_pengambilan', $validMetode);
             })
             ->orderByDesc('tanggal_penerimaan')
             ->orderByDesc('nomor_nota')
@@ -102,6 +112,7 @@ class TransaksiService
                 ->orderBy('nama')
                 ->get(),
             'layananOptions' => $this->getActiveLayananOptions(),
+            'outletSetting' => $this->pengaturanOutletService->getSetting(),
         ];
     }
 
@@ -228,9 +239,24 @@ class TransaksiService
                 DecimalMoney::toCents((string) $layanan->harga_satuan)
             );
             $subtotalLayanan = DecimalMoney::multiplyQuantity($beratAtauJumlah, $hargaSatuanSnapshot);
-            $totalHarga = DecimalMoney::maxZero(
+
+            $metodePengambilan = isset($data['metode_pengambilan']) && in_array($data['metode_pengambilan'], ['AMBIL_SENDIRI', 'DIANTAR'], true)
+                ? $data['metode_pengambilan']
+                : 'AMBIL_SENDIRI';
+
+            $biayaOngkir = '0.00';
+            if ($metodePengambilan === 'DIANTAR') {
+                $ongkirInfo = $this->pengaturanOutletService->hitungOngkir(
+                    $pelanggan->latitude !== null ? (float) $pelanggan->latitude : null,
+                    $pelanggan->longitude !== null ? (float) $pelanggan->longitude : null
+                );
+                $biayaOngkir = $ongkirInfo['biaya_ongkir'];
+            }
+
+            $tagihanAwal = DecimalMoney::maxZero(
                 DecimalMoney::subtract($subtotalLayanan, $nilaiVoucherSnapshot)
             );
+            $totalHarga = DecimalMoney::add($tagihanAwal, $biayaOngkir);
 
             $rawDp = $data['nominal_dp'] ?? null;
             $nominalDp = ($rawDp === null || trim((string) $rawDp) === '')
@@ -243,6 +269,18 @@ class TransaksiService
                 ? trim((string) $data['catatan_khusus'])
                 : null;
 
+            $metodePenerimaan = isset($data['metode_penerimaan']) && in_array($data['metode_penerimaan'], ['DATANG_LANGSUNG', 'DIJEMPUT_KURIR'], true)
+                ? $data['metode_penerimaan']
+                : 'DATANG_LANGSUNG';
+
+            $rawMetodeBayar = strtoupper(trim((string) ($data['metode_bayar'] ?? MetodeBayar::TUNAI_LOKET->value)));
+            $metodeBayar = in_array($rawMetodeBayar, [MetodeBayar::TUNAI_LOKET->value, MetodeBayar::QRIS->value, MetodeBayar::TRANSFER_BANK->value], true)
+                ? MetodeBayar::from($rawMetodeBayar)
+                : MetodeBayar::TUNAI_LOKET;
+
+            $slaHours = $layanan->tingkat_kecepatan === TingkatKecepatan::EXPRESS ? 24 : 72;
+            $estimasiSelesai = $now->copy()->addHours($slaHours);
+
             $transaksi = Transaksi::create([
                 'nomor_nota' => $this->generateNomorNota($now),
                 'id_pelanggan' => $pelanggan->id_pelanggan,
@@ -250,8 +288,13 @@ class TransaksiService
                 'id_layanan' => $layanan->id_layanan,
                 'nomor_voucher' => $lockedVoucher?->nomor_voucher,
                 'tanggal_penerimaan' => $now,
+                'estimasi_selesai' => $estimasiSelesai,
                 'berat_atau_jumlah' => $beratAtauJumlah,
                 'catatan_khusus' => $catatanKhusus,
+                'metode_penerimaan' => $metodePenerimaan,
+                'metode_pengambilan' => $metodePengambilan,
+                'biaya_ongkir' => $biayaOngkir,
+                'dana_dikembalikan' => '0.00',
                 'harga_satuan_snapshot' => $hargaSatuanSnapshot,
                 'nilai_voucher_snapshot' => $nilaiVoucherSnapshot,
                 'total_kompensasi' => '0.00',
@@ -269,7 +312,8 @@ class TransaksiService
                 $petugas,
                 $nominalDp,
                 $totalHarga,
-                $now
+                $now,
+                $metodeBayar
             );
 
             $this->recordCreatedAuditLog(
@@ -306,10 +350,14 @@ class TransaksiService
             DecimalMoney::subtract((string) $transaksi->total_harga, $totalDibayar)
         );
 
+        $biayaOngkir = (string) ($transaksi->biaya_ongkir ?? '0.00');
         $tagihanDasar = $transaksi->status_transaksi === StatusTransaksi::DIBATALKAN
             ? (string) $transaksi->biaya_pembatalan
             : DecimalMoney::maxZero(
-                DecimalMoney::subtract($subtotalLayanan, (string) $transaksi->nilai_voucher_snapshot)
+                DecimalMoney::subtract(
+                    DecimalMoney::add($subtotalLayanan, $biayaOngkir),
+                    (string) $transaksi->nilai_voucher_snapshot
+                )
             );
 
         $kelebihanBayarTunai = DecimalMoney::maxZero(
@@ -395,11 +443,30 @@ class TransaksiService
             )
         );
 
+        $danaDikembalikan = (string) ($transaksi->dana_dikembalikan ?? '0.00');
+        $sisaPengembalianPelanggan = DecimalMoney::maxZero(
+            DecimalMoney::subtract($totalPengembalianPelanggan, $danaDikembalikan)
+        );
+        $estimasiSelesai = $transaksi->estimasi_selesai
+            ?? ($transaksi->tanggal_penerimaan?->copy()->addHours(
+                $layanan->tingkat_kecepatan === TingkatKecepatan::EXPRESS ? 24 : 72
+            ));
+        $isTerlambat = $isAktif && $estimasiSelesai !== null && now('Asia/Jakarta')->greaterThan($estimasiSelesai);
+
         return [
             'nomor_nota' => $transaksi->nomor_nota,
             'tanggal_penerimaan' => $transaksi->tanggal_penerimaan?->toISOString(),
+            'estimasi_selesai' => $estimasiSelesai?->toISOString(),
+            'is_terlambat' => $isTerlambat,
             'berat_atau_jumlah' => (string) $transaksi->berat_atau_jumlah,
             'catatan_khusus' => $transaksi->catatan_khusus,
+            'metode_penerimaan' => $transaksi->metode_penerimaan ?? 'DATANG_LANGSUNG',
+            'metode_pengambilan' => $transaksi->metode_pengambilan ?? 'AMBIL_SENDIRI',
+            'biaya_ongkir' => (string) ($transaksi->biaya_ongkir ?? '0.00'),
+            'dana_dikembalikan' => $danaDikembalikan,
+            'waktu_pengembalian_dana' => $transaksi->waktu_pengembalian_dana?->toISOString(),
+            'sisa_pengembalian_pelanggan' => $sisaPengembalianPelanggan,
+            'bisa_catat_pengembalian_dana' => DecimalMoney::gt($sisaPengembalianPelanggan, '0.00'),
             'harga_satuan_snapshot' => (string) $transaksi->harga_satuan_snapshot,
             'nilai_voucher_snapshot' => (string) $transaksi->nilai_voucher_snapshot,
             'total_kompensasi' => (string) $transaksi->total_kompensasi,
@@ -418,6 +485,7 @@ class TransaksiService
             'tahap_produksi_berikutnya' => $tahapBerikutnya,
             'bisa_timbang_ulang' => $bisaTimbangUlang,
             'bisa_ubah_layanan' => $bisaUbahLayanan,
+            'bisa_ubah_metode_pengambilan' => $isAktif && $transaksi->status_transaksi !== StatusTransaksi::DIAMBIL && ! $sedangDiantarKurir,
             'bisa_batalkan' => $bisaBatalkan,
             'perlu_biaya_pembatalan' => $perluBiayaPembatalan,
             'estimasi_biaya_pembatalan' => $estimasiBiayaPembatalan,
@@ -489,6 +557,7 @@ class TransaksiService
                     'id_petugas' => $pembayaran->id_petugas,
                     'tanggal_bayar' => $pembayaran->tanggal_bayar?->toISOString(),
                     'jenis_bayar' => $this->enumValue($pembayaran->jenis_bayar),
+                    'metode_bayar' => $this->enumValue($pembayaran->metode_bayar ?? MetodeBayar::TUNAI_LOKET),
                     'nominal_bayar' => (string) $pembayaran->nominal_bayar,
                     'petugas' => $pembayaran->petugas !== null ? [
                         'id_petugas' => $pembayaran->petugas->id_petugas,
@@ -875,6 +944,193 @@ class TransaksiService
                 'nama_petugas_antar' => $pengantaran->petugasPengantaran?->nama_petugas_antar ?? '',
             ] : null,
         ];
+    }
+
+    /**
+     * Change pickup method between AMBIL_SENDIRI and DIANTAR before laundry leaves the outlet.
+     *
+     * @throws ValidationException
+     */
+    public function ubahMetodePengambilan(
+        Transaksi $transaksi,
+        string $metodeBaru,
+        Petugas $petugas,
+        ?User $actor = null
+    ): Transaksi {
+        return DB::transaction(function () use ($transaksi, $metodeBaru, $petugas, $actor): Transaksi {
+            $locked = Transaksi::where('nomor_nota', $transaksi->nomor_nota)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($metodeBaru, ['AMBIL_SENDIRI', 'DIANTAR'], true)) {
+                throw ValidationException::withMessages([
+                    'metode_pengambilan' => 'Metode pengambilan tidak valid. Pilih AMBIL_SENDIRI atau DIANTAR.',
+                ]);
+            }
+
+            if ($locked->status_transaksi === StatusTransaksi::DIAMBIL) {
+                throw ValidationException::withMessages([
+                    'metode_pengambilan' => 'Pakaian sudah diambil atau diserahterimakan, metode pengambilan tidak dapat diubah.',
+                ]);
+            }
+
+            if ($locked->status_transaksi === StatusTransaksi::DIBATALKAN) {
+                throw ValidationException::withMessages([
+                    'metode_pengambilan' => 'Transaksi sudah dibatalkan.',
+                ]);
+            }
+
+            // Check if active courier is carrying the laundry
+            $hasActiveDelivery = $locked->itemPengantaran()
+                ->whereIn('status_terima_pelanggan', [
+                    StatusItemPengantaran::DIAMBIL,
+                    StatusItemPengantaran::DALAM_PERJALANAN,
+                    StatusItemPengantaran::DITERIMA,
+                ])
+                ->exists();
+
+            if ($hasActiveDelivery) {
+                throw ValidationException::withMessages([
+                    'metode_pengambilan' => 'Pakaian sedang dibawa kurir atau telah diterima, metode pengambilan tidak dapat diubah.',
+                ]);
+            }
+
+            $metodeLama = $locked->metode_pengambilan ?? 'AMBIL_SENDIRI';
+            if ($metodeLama === $metodeBaru) {
+                return $locked->load($this->detailRelations());
+            }
+
+            $biayaOngkirLama = (string) ($locked->biaya_ongkir ?? '0.00');
+            $pelanggan = $locked->pelanggan;
+
+            if ($metodeBaru === 'DIANTAR') {
+                $ongkirInfo = $this->pengaturanOutletService->hitungOngkir(
+                    $pelanggan->latitude !== null ? (float) $pelanggan->latitude : null,
+                    $pelanggan->longitude !== null ? (float) $pelanggan->longitude : null
+                );
+                $biayaOngkirBaru = $ongkirInfo['biaya_ongkir'];
+            } else {
+                $biayaOngkirBaru = '0.00';
+                // If switched to AMBIL_SENDIRI, remove any pending (MENUNGGU) ItemPengantaran
+                $locked->itemPengantaran()
+                    ->where('status_terima_pelanggan', StatusItemPengantaran::MENUNGGU)
+                    ->delete();
+            }
+
+            $subtotalLayanan = DecimalMoney::multiplyQuantity(
+                (string) $locked->berat_atau_jumlah,
+                (string) $locked->harga_satuan_snapshot
+            );
+            $tagihanDasarBaru = DecimalMoney::maxZero(
+                DecimalMoney::subtract(
+                    DecimalMoney::add($subtotalLayanan, $biayaOngkirBaru),
+                    (string) $locked->nilai_voucher_snapshot
+                )
+            );
+            $totalHargaBaru = DecimalMoney::maxZero(
+                DecimalMoney::subtract($tagihanDasarBaru, (string) $locked->total_kompensasi)
+            );
+
+            $totalDibayar = $this->pembayaranService->hitungTotalDibayar($locked);
+            $statusPembayaranBaru = $this->pembayaranService->resolveStatusPembayaranSetelahPenyesuaian(
+                $locked->status_pembayaran,
+                $totalHargaBaru,
+                $totalDibayar
+            );
+
+            $before = [
+                'metode_pengambilan' => $metodeLama,
+                'biaya_ongkir' => $biayaOngkirLama,
+                'total_harga' => (string) $locked->total_harga,
+                'status_pembayaran' => $this->enumValue($locked->status_pembayaran),
+            ];
+
+            $locked->update([
+                'metode_pengambilan' => $metodeBaru,
+                'biaya_ongkir' => $biayaOngkirBaru,
+                'total_harga' => $totalHargaBaru,
+                'status_pembayaran' => $statusPembayaranBaru,
+            ]);
+
+            $now = now('Asia/Jakarta');
+            AuditLog::create([
+                'user_id' => $actor?->id ?? $petugas->user_id,
+                'actor_role' => $actor !== null ? $this->enumValue($actor->role) : UserRole::PETUGAS->value,
+                'action' => 'METODE_PENGAMBILAN_CHANGED',
+                'subject_type' => Transaksi::class,
+                'subject_id' => $locked->nomor_nota,
+                'payload_before' => $before,
+                'payload_after' => [
+                    'metode_pengambilan' => $metodeBaru,
+                    'biaya_ongkir' => $biayaOngkirBaru,
+                    'total_harga' => $totalHargaBaru,
+                    'status_pembayaran' => $this->enumValue($statusPembayaranBaru),
+                ],
+                'created_at' => $now,
+            ]);
+
+            return $locked->refresh()->load($this->detailRelations());
+        });
+    }
+
+    /**
+     * Record cash refund disbursement to customer when total_pengembalian_pelanggan > dana_dikembalikan.
+     *
+     * @return array{transaksi: Transaksi, nominal_dicairkan: string, formatted_nominal: string}
+     *
+     * @throws ValidationException
+     */
+    public function catatPengembalianDana(
+        Transaksi $transaksi,
+        Petugas $petugas,
+        ?User $actor = null
+    ): array {
+        return DB::transaction(function () use ($transaksi, $petugas, $actor): array {
+            $locked = Transaksi::query()
+                ->with($this->detailRelations())
+                ->where('nomor_nota', $transaksi->nomor_nota)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $formatted = $this->formatTransaksiDetail($locked);
+            $sisaPengembalian = (string) $formatted['sisa_pengembalian_pelanggan'];
+
+            if (DecimalMoney::lte($sisaPengembalian, '0.00')) {
+                throw ValidationException::withMessages([
+                    'dana_dikembalikan' => 'Tidak ada sisa pengembalian dana yang perlu dicairkan untuk nota ini.',
+                ]);
+            }
+
+            $danaLama = (string) ($locked->dana_dikembalikan ?? '0.00');
+            $danaBaru = DecimalMoney::add($danaLama, $sisaPengembalian);
+            $now = now('Asia/Jakarta');
+
+            $locked->update([
+                'dana_dikembalikan' => $danaBaru,
+                'waktu_pengembalian_dana' => $now,
+            ]);
+
+            AuditLog::create([
+                'user_id' => $actor?->id ?? $petugas->user_id,
+                'actor_role' => $actor !== null ? $this->enumValue($actor->role) : UserRole::PETUGAS->value,
+                'action' => 'REFUND_DISBURSED',
+                'subject_type' => Transaksi::class,
+                'subject_id' => $locked->nomor_nota,
+                'payload_before' => [
+                    'dana_dikembalikan' => $danaLama,
+                ],
+                'payload_after' => [
+                    'nominal_dicairkan' => $sisaPengembalian,
+                    'dana_dikembalikan' => $danaBaru,
+                    'id_petugas' => $petugas->id_petugas,
+                ],
+                'created_at' => $now,
+            ]);
+
+            return [
+                'transaksi' => $locked->refresh()->load($this->detailRelations()),
+                'nominal_dicairkan' => $sisaPengembalian,
+                'formatted_nominal' => DecimalMoney::formatRupiah($sisaPengembalian),
+            ];
+        });
     }
 
     /**

@@ -32,11 +32,14 @@ class AuditController extends Controller
             'actor_role' => $actorRole,
         ];
 
+        $isPrivacyMode = $request->user()?->role === UserRole::SUPERADMIN;
+
         return Inertia::render('Audit/Index', [
-            'logs' => $this->auditLogService->paginateLogs($filters),
+            'logs' => $this->auditLogService->paginateLogs($filters, 15, $isPrivacyMode),
             'filters' => $filters,
             'availableActions' => $availableActions,
-            'piutangSummary' => $this->auditLogService->getPiutangSummary(),
+            'piutangSummary' => $this->auditLogService->getPiutangSummary($isPrivacyMode),
+            'privacyMode' => $isPrivacyMode,
         ]);
     }
 }

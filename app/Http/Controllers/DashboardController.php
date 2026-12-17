@@ -17,6 +17,7 @@ use App\Models\Transaksi;
 use App\Models\Voucher;
 use App\Services\PembayaranService;
 use App\Services\ProduksiService;
+use App\Services\SystemHealthService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,7 +26,8 @@ class DashboardController extends Controller
 {
     public function __construct(
         private readonly ProduksiService $produksiService,
-        private readonly PembayaranService $pembayaranService
+        private readonly PembayaranService $pembayaranService,
+        private readonly SystemHealthService $systemHealthService
     ) {}
 
     public function index(Request $request): Response
@@ -35,6 +37,7 @@ class DashboardController extends Controller
         $actorId = $user->actorId();
 
         $summary = match ($role) {
+            UserRole::SUPERADMIN => $this->buildSuperadminSummary(),
             UserRole::PETUGAS => $this->buildPetugasSummary(),
             UserRole::PEGAWAI => [
                 'role' => UserRole::PEGAWAI->value,
@@ -50,6 +53,27 @@ class DashboardController extends Controller
         return Inertia::render('Dashboard/Index', [
             'summary' => $summary,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildSuperadminSummary(): array
+    {
+        $health = $this->systemHealthService->getSnapshot();
+
+        return [
+            'role' => UserRole::SUPERADMIN->value,
+            'system_status' => $health['status'],
+            'db_latency_ms' => $health['database']['latency_ms'],
+            'total_users' => $health['accounts']['total'],
+            'active_users' => $health['accounts']['active'],
+            'inactive_users' => $health['accounts']['inactive'],
+            'pending_invitations' => $health['accounts']['pending_invitations'],
+            'audit_last_24h' => $health['audit_activity']['last_24h_total'],
+            'failed_jobs' => $health['table_counts']['failed_jobs'],
+            'storage_used_percent' => $health['storage']['used_percent'],
+        ];
     }
 
     /**

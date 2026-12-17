@@ -9,7 +9,12 @@ import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import { VoucherStatusBadge } from '@/Components/StatusBadge';
 import AppLayout from '@/Layouts/AppLayout';
-import { formatRupiah, formatTanggal } from '@/lib/format';
+import {
+    formatRupiah,
+    formatTanggal,
+    handleNumericKeyDown,
+    sanitizeNumericInput,
+} from '@/lib/format';
 import type { VoucherIndexProps, VoucherItem, VoucherStatus } from '@/types';
 
 export default function VoucherIndex({ voucher, filters }: VoucherIndexProps) {
@@ -480,13 +485,23 @@ export default function VoucherIndex({ voucher, filters }: VoucherIndexProps) {
                         </label>
                         <input
                             id="voucher-nilai"
-                            type="number"
-                            step="0.01"
-                            min="0.01"
+                            type="text"
+                            inputMode="decimal"
                             required
                             value={data.nilai}
+                            onKeyDown={(event) =>
+                                handleNumericKeyDown(event, {
+                                    allowDecimal: true,
+                                })
+                            }
                             onChange={(event) =>
-                                setData('nilai', event.target.value)
+                                setData(
+                                    'nilai',
+                                    sanitizeNumericInput(event.target.value, {
+                                        allowDecimal: true,
+                                        maxDecimals: 2,
+                                    }),
+                                )
                             }
                             placeholder="mis. 10000"
                             className="mt-1.5 block min-h-[2.625rem] w-full rounded-xl border border-[#7C8C9D] bg-white px-3.5 py-2 font-mono text-sm tabular-nums text-[#0F172A] placeholder:text-[#5B697A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"

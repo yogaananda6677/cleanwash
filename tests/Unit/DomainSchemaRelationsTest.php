@@ -386,7 +386,7 @@ class DomainSchemaRelationsTest extends TestCase
 
         $this->assertFalse($cuciSepatu->perlu_setrika);
         $this->assertSame(MetodeHitung::JUMLAH, $cuciSepatu->metode_hitung);
-        $this->assertSame(SatuanLayanan::PCS, $cuciSepatu->satuan);
+        $this->assertSame(SatuanLayanan::PASANG, $cuciSepatu->satuan);
 
         $tahapCodes = $cuciSepatu->tahapLayanan
             ->map(fn (TahapLayanan $tahap): string => $tahap->nama_tahap->value)

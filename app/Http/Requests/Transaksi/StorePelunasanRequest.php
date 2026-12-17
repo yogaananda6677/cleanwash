@@ -36,6 +36,7 @@ class StorePelunasanRequest extends FormRequest
     {
         return [
             'nominal_bayar' => ['required', 'numeric', 'gt:0', 'max:999999999.99', 'decimal:0,2'],
+            'metode_bayar' => ['nullable', 'string', Rule::in(['TUNAI_LOKET', 'QRIS', 'TRANSFER_BANK'])],
             'redirect_to' => ['nullable', 'string', Rule::in(['transaksi.show', 'serah-terima'])],
         ];
     }

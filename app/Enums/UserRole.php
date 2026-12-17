@@ -8,6 +8,7 @@ enum UserRole: string
 {
     use HasValues;
 
+    case SUPERADMIN = 'SUPERADMIN';
     case PETUGAS = 'PETUGAS';
     case PEGAWAI = 'PEGAWAI';
     case PENGANTAR = 'PENGANTAR';

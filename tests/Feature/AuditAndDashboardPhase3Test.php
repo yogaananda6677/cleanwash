@@ -177,7 +177,7 @@ class AuditAndDashboardPhase3Test extends TestCase
             ->component('Audit/Index')
             ->where('logs.per_page', 15)
             ->has('logs.data', 15)
-            ->has('availableActions', 13)
+            ->has('availableActions', 20)
             ->where('piutangSummary.total_nota_piutang', 3)
             ->where('piutangSummary.total_nominal_piutang', '45000.00')
             ->has('piutangSummary.items', 3)

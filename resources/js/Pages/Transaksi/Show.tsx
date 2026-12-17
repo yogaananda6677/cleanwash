@@ -1,10 +1,11 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     AlertCircle,
     AlertTriangle,
     ArrowLeft,
     ArrowLeftRight,
     ArrowRight,
+    Building2,
     Check,
     CheckCircle2,
     Info,
@@ -46,7 +47,10 @@ import {
     formatRupiah,
     formatTahapProduksi,
     formatTanggal,
+    getItemTerminology,
+    handleNumericKeyDown,
     parseDecimalToCents,
+    sanitizeNumericInput,
     toEligibleInsidenOption,
 } from '@/lib/format';
 import type {
@@ -111,6 +115,18 @@ function summarizeAuditLog(log: AuditLogItem): string[] {
         }
         if (after.alasan_perubahan) {
             highlights.push(`Alasan: ${String(after.alasan_perubahan)}`);
+        }
+    } else if (log.action === 'METODE_PENGAMBILAN_CHANGED') {
+        if (before.metode_pengambilan && after.metode_pengambilan) {
+            highlights.push(
+                `Metode pengambilan: ${String(before.metode_pengambilan)} → ${String(after.metode_pengambilan)}`,
+            );
+        }
+        if (after.biaya_ongkir !== undefined) {
+            highlights.push(`Ongkir: ${formatRupiah(String(after.biaya_ongkir))}`);
+        }
+        if (after.total_harga !== undefined) {
+            highlights.push(`Total tagihan baru: ${formatRupiah(String(after.total_harga))}`);
         }
     } else if (log.action === 'TRANSAKSI_CANCELLED') {
         if (after.biaya_pembatalan !== undefined) {
@@ -238,6 +254,7 @@ export default function TransaksiShow({
     const pembayaranCaptionId = useId();
 
     const [ubahModalOpen, setUbahModalOpen] = useState(false);
+    const [ubahMetodeModalOpen, setUbahMetodeModalOpen] = useState(false);
     const [batalModalOpen, setBatalModalOpen] = useState(false);
     const [insidenModalOpen, setInsidenModalOpen] = useState(false);
     const [pelunasanModalOpen, setPelunasanModalOpen] = useState(false);
@@ -251,6 +268,21 @@ export default function TransaksiShow({
         alasan_perubahan: '',
     });
 
+    const metodeForm = useForm({
+        metode_pengambilan:
+            transaksi.metode_pengambilan === 'DIANTAR'
+                ? 'AMBIL_SENDIRI'
+                : 'DIANTAR',
+    });
+
+    const handleUbahMetodeSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        metodeForm.put(`/transaksi/${transaksi.nomor_nota}/metode-pengambilan`, {
+            preserveScroll: true,
+            onSuccess: () => setUbahMetodeModalOpen(false),
+        });
+    };
+
     const batalForm = useForm({
         biaya_pembatalan: '',
         alasan_pembatalan: '',
@@ -260,6 +292,8 @@ export default function TransaksiShow({
         (acc, item) => acc + item.jumlah_potong,
         0,
     );
+
+    const terminology = getItemTerminology(transaksi.layanan);
 
     const hasSnapshotTariffDifference =
         parseDecimalToCents(transaksi.harga_satuan_snapshot) !==
@@ -511,6 +545,31 @@ export default function TransaksiShow({
                                     stage={transaksi.tahap_produksi_terakhir}
                                 />
                             )}
+                            {transaksi.metode_pengambilan === 'DIANTAR' ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
+                                    <Truck className="h-3.5 w-3.5 text-blue-600" />
+                                    <span>Diantar Kurir</span>
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
+                                    <Building2 className="h-3.5 w-3.5 text-slate-500" />
+                                    <span>Ambil di Outlet</span>
+                                </span>
+                            )}
+                            {transaksi.is_terlambat ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
+                                    Melewati SLA Estimasi
+                                </span>
+                            ) : (
+                                transaksi.estimasi_selesai && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 border border-emerald-200">
+                                        Target Selesai:{' '}
+                                        {formatTanggal(transaksi.estimasi_selesai, {
+                                            withTime: true,
+                                        })}
+                                    </span>
+                                )
+                            )}
                         </div>
                     </div>
 
@@ -608,6 +667,19 @@ export default function TransaksiShow({
                                     aria-hidden="true"
                                 />
                                 <span>Ubah Layanan (KK-02)</span>
+                            </button>
+                        )}
+                        {transaksi.bisa_ubah_metode_pengambilan && (
+                            <button
+                                type="button"
+                                onClick={() => setUbahMetodeModalOpen(true)}
+                                className="inline-flex min-h-[2.5rem] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
+                            >
+                                <Truck
+                                    className="h-3.5 w-3.5 shrink-0 text-blue-600"
+                                    aria-hidden="true"
+                                />
+                                <span>Ubah Metode Pengambilan</span>
                             </button>
                         )}
                         {canReportIncident && (
@@ -806,7 +878,46 @@ export default function TransaksiShow({
                                             transaksi.total_pengembalian_pelanggan,
                                         )}
                                     </span>
+                                    {transaksi.dana_dikembalikan &&
+                                        parseDecimalToCents(
+                                            transaksi.dana_dikembalikan,
+                                        ) > 0 && (
+                                            <span className="ml-2 inline-flex rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                                Sudah Dicairkan:{' '}
+                                                {formatRupiah(
+                                                    transaksi.dana_dikembalikan,
+                                                )}
+                                            </span>
+                                        )}
                                 </p>
+                                {transaksi.bisa_catat_pengembalian_dana && (
+                                    <div className="mt-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (
+                                                    window.confirm(
+                                                        `Catat pencairan pengembalian dana sebesar ${formatRupiah(transaksi.sisa_pengembalian_pelanggan ?? '0.00')} kepada pelanggan?`,
+                                                    )
+                                                ) {
+                                                    router.post(
+                                                        `/transaksi/${transaksi.nomor_nota}/pengembalian-dana`,
+                                                        {},
+                                                        { preserveScroll: true },
+                                                    );
+                                                }
+                                            }}
+                                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#065F46]"
+                                        >
+                                            Catat Pengembalian Dana (
+                                            {formatRupiah(
+                                                transaksi.sisa_pengembalian_pelanggan ??
+                                                    '0.00',
+                                            )}
+                                            )
+                                        </button>
+                                    </div>
+                                )}
                                 <p className="mt-1">
                                     Rincian kas yang wajib dikembalikan:{' '}
                                     {hasKelebihanBayarTunai && (
@@ -971,6 +1082,14 @@ export default function TransaksiShow({
                                 {formatRupiah(transaksi.subtotal_layanan)}
                             </dd>
                         </div>
+                        {transaksi.metode_pengambilan === 'DIANTAR' && (
+                            <div className="flex justify-between gap-4 text-xs">
+                                <dt className="text-[#5B697A]">Biaya Pengantaran (Ongkir)</dt>
+                                <dd className="font-mono font-semibold tabular-nums text-blue-600">
+                                    +{formatRupiah(transaksi.biaya_ongkir)}
+                                </dd>
+                            </div>
+                        )}
                         <div className="flex justify-between gap-4 text-xs">
                             <dt className="text-[#5B697A]">
                                 Potongan Voucher{' '}
@@ -1072,11 +1191,11 @@ export default function TransaksiShow({
             <section className="mt-5 overflow-hidden rounded-2xl border border-[#D8E2E6] bg-white shadow-[0_1px_2px_rgba(15,41,51,0.04)]">
                 <div className="flex items-center justify-between border-b border-[#D8E2E6] px-5 py-4">
                     <h2 className="text-base font-bold tracking-tight text-[#0F172A]">
-                        Rincian Item Pakaian ({transaksi.detail_pakaian.length}{' '}
+                        {terminology.sectionTitle} ({transaksi.detail_pakaian.length}{' '}
                         baris)
                     </h2>
                     <span className="text-xs font-semibold tabular-nums text-[#475569]">
-                        Total {totalPotong} potong
+                        Total {totalPotong} {terminology.unitLabel}
                     </span>
                 </div>
                 <div
@@ -1087,7 +1206,7 @@ export default function TransaksiShow({
                 >
                     <table className="min-w-full divide-y divide-[#D8E2E6] text-left text-sm">
                         <caption id={pakaianCaptionId} className="sr-only">
-                            Daftar rincian item pakaian pada nota{' '}
+                            Daftar {terminology.sectionTitle.toLowerCase()} pada nota{' '}
                             {transaksi.nomor_nota}
                         </caption>
                         <thead className="border-b border-[#D8E2E6] bg-[#F8FAFC] text-[0.6875rem] font-semibold uppercase tracking-wider text-[#475569]">
@@ -1096,13 +1215,13 @@ export default function TransaksiShow({
                                     No.
                                 </th>
                                 <th scope="col" className="px-5 py-3">
-                                    Jenis Pakaian
+                                    {terminology.itemLabel}
                                 </th>
                                 <th
                                     scope="col"
                                     className="px-5 py-3 text-right"
                                 >
-                                    Jumlah Potong
+                                    Jumlah ({terminology.unitLabel})
                                 </th>
                                 <th scope="col" className="px-5 py-3">
                                     Kondisi Awal
@@ -1125,7 +1244,7 @@ export default function TransaksiShow({
                                         {detail.jenis_pakaian}
                                     </th>
                                     <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums text-[#0F172A]">
-                                        {detail.jumlah_potong} pcs
+                                        {detail.jumlah_potong} {terminology.unitLabel}
                                     </td>
                                     <td className="px-5 py-3 text-xs text-[#475569]">
                                         {detail.kondisi_pakaian}
@@ -1875,21 +1994,8 @@ export default function TransaksiShow({
                                 <input
                                     id={ubahQtyInputId}
                                     name="berat_atau_jumlah_baru"
-                                    type="number"
+                                    type="text"
                                     required={isMethodChanging}
-                                    min={
-                                        selectedNewLayanan.metode_hitung ===
-                                        'JUMLAH'
-                                            ? '1'
-                                            : '0.01'
-                                    }
-                                    max="99999.99"
-                                    step={
-                                        selectedNewLayanan.metode_hitung ===
-                                        'JUMLAH'
-                                            ? '1'
-                                            : '0.01'
-                                    }
                                     inputMode={
                                         selectedNewLayanan.metode_hitung ===
                                         'JUMLAH'
@@ -1897,10 +2003,25 @@ export default function TransaksiShow({
                                             : 'decimal'
                                     }
                                     value={ubahForm.data.berat_atau_jumlah_baru}
+                                    onKeyDown={(event) =>
+                                        handleNumericKeyDown(event, {
+                                            allowDecimal:
+                                                selectedNewLayanan.metode_hitung !==
+                                                'JUMLAH',
+                                        })
+                                    }
                                     onChange={(event) =>
                                         ubahForm.setData(
                                             'berat_atau_jumlah_baru',
-                                            event.target.value,
+                                            sanitizeNumericInput(
+                                                event.target.value,
+                                                {
+                                                    allowDecimal:
+                                                        selectedNewLayanan.metode_hitung !==
+                                                        'JUMLAH',
+                                                    maxDecimals: 2,
+                                                },
+                                            ),
                                         )
                                     }
                                     placeholder={
@@ -2178,17 +2299,25 @@ export default function TransaksiShow({
                                 <input
                                     id={batalBiayaInputId}
                                     name="biaya_pembatalan"
-                                    type="number"
+                                    type="text"
                                     required
-                                    min="0.01"
-                                    max={transaksi.subtotal_layanan}
-                                    step="0.01"
                                     inputMode="decimal"
                                     value={batalForm.data.biaya_pembatalan}
+                                    onKeyDown={(event) =>
+                                        handleNumericKeyDown(event, {
+                                            allowDecimal: true,
+                                        })
+                                    }
                                     onChange={(event) =>
                                         batalForm.setData(
                                             'biaya_pembatalan',
-                                            event.target.value,
+                                            sanitizeNumericInput(
+                                                event.target.value,
+                                                {
+                                                    allowDecimal: true,
+                                                    maxDecimals: 2,
+                                                },
+                                            ),
                                         )
                                     }
                                     aria-invalid={Boolean(
@@ -2357,6 +2486,91 @@ export default function TransaksiShow({
                 onSwitchToPelunasan={() => setPelunasanModalOpen(true)}
                 redirectTo="transaksi.show"
             />
+
+            {/* Modal Ubah Metode Pengambilan */}
+            <Modal
+                open={ubahMetodeModalOpen}
+                onClose={() => setUbahMetodeModalOpen(false)}
+                title="Ubah Metode Pengambilan Cucian"
+                closeDisabled={metodeForm.processing}
+                footer={
+                    <div className="flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setUbahMetodeModalOpen(false)}
+                            disabled={metodeForm.processing}
+                            className="rounded-xl border border-[#7C8C9D] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            form="ubah-metode-form"
+                            disabled={metodeForm.processing}
+                            className="rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8] disabled:opacity-50"
+                        >
+                            {metodeForm.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
+                        </button>
+                    </div>
+                }
+            >
+                <form id="ubah-metode-form" onSubmit={handleUbahMetodeSubmit} className="space-y-4">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                        Metode saat ini:{' '}
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {transaksi.metode_pengambilan === 'DIANTAR'
+                                ? 'Diantar Kurir (Delivery)'
+                                : 'Ambil Sendiri di Outlet'}
+                        </span>
+                    </p>
+
+                    <div className="space-y-3">
+                        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
+                            <input
+                                type="radio"
+                                name="metode_pengambilan"
+                                value="AMBIL_SENDIRI"
+                                checked={metodeForm.data.metode_pengambilan === 'AMBIL_SENDIRI'}
+                                onChange={() => metodeForm.setData('metode_pengambilan', 'AMBIL_SENDIRI')}
+                                className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                            />
+                            <div>
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                    Ambil Sendiri di Outlet (Rp 0)
+                                </span>
+                                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                    Pelanggan akan mengambil langsung di outlet. Biaya ongkir akan direset ke Rp 0.
+                                </p>
+                            </div>
+                        </label>
+
+                        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
+                            <input
+                                type="radio"
+                                name="metode_pengambilan"
+                                value="DIANTAR"
+                                checked={metodeForm.data.metode_pengambilan === 'DIANTAR'}
+                                onChange={() => metodeForm.setData('metode_pengambilan', 'DIANTAR')}
+                                className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                            />
+                            <div>
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                    Diantar Kurir ke Rumah (Delivery)
+                                </span>
+                                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                    Pakaian akan dijadwalkan untuk kurir. Biaya ongkir akan dihitung otomatis sesuai lokasi pelanggan dan outlet.
+                                </p>
+                            </div>
+                        </label>
+                    </div>
+
+                    {metodeForm.errors.metode_pengambilan && (
+                        <p className="text-xs font-medium text-rose-600">
+                            {metodeForm.errors.metode_pengambilan}
+                        </p>
+                    )}
+                </form>
+            </Modal>
         </AppLayout>
     );
 }

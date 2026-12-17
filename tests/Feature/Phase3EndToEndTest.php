@@ -792,7 +792,7 @@ class Phase3EndToEndTest extends TestCase
         // 1. Verify all 17 Eloquent models define non-empty $fillable and default guarded=['*']
         $modelFiles = glob(app_path('Models/*.php'));
         $this->assertNotFalse($modelFiles);
-        $this->assertCount(17, $modelFiles, 'Expected exactly 17 Eloquent models in app/Models/.');
+        $this->assertCount(19, $modelFiles, 'Expected exactly 19 Eloquent models in app/Models/.');
 
         foreach ($modelFiles as $modelFile) {
             $className = 'App\\Models\\'.basename($modelFile, '.php');
@@ -841,6 +841,10 @@ class Phase3EndToEndTest extends TestCase
             if ($uri === 'login') {
                 $this->assertContains('guest', $middlewares);
 
+                continue;
+            }
+
+            if ($uri === 'aktivasi/{token}') {
                 continue;
             }
 

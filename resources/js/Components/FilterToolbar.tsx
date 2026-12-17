@@ -61,8 +61,8 @@ export default function FilterToolbar({
         >
             <form onSubmit={onSubmit} className="space-y-4">
                 {usesBuiltInSearch ? (
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-                        <div className="min-w-0 flex-1">
+                    <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-end">
+                        <div className="min-w-0 flex-1 xl:min-w-[260px]">
                             <label
                                 htmlFor={resolvedSearchId}
                                 className={FILTER_LABEL_CLASS}
